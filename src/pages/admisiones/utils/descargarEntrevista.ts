@@ -20,15 +20,28 @@ const SECCIONES = [
 ] as const;
 export function generarPdfEntrevista(datos:Record<string,string>,firmas?:unknown) {
   const registro=firmas&&typeof firmas==='object'?firmas as Record<string,unknown>:{};
-  const lista:FirmaDocumento[]=[];
-  for(const [clave,cargo] of [['orientador','Orientador'],['acudiente','Acudiente']]) {
-    const valor=registro[clave];if(!valor||typeof valor!=='object')continue;const f=valor as Record<string,unknown>;
-    if(typeof f.imagen==='string'&&/^data:image\/(png|jpeg);base64,/.test(f.imagen))lista.push({imagen:f.imagen,nombre:String(f.nombre??''),documento:String(f.documento??''),cargo});
+  const lista: FirmaDocumento[] = [
+    { cargo: 'Orientador', nombre: datos.orientador ?? '', lineaManuscrita: true },
+    { cargo: 'Padre, madre o acudiente', nombre: '', documento: '____________________', lineaManuscrita: true },
+  ];
+  for (const [indice, clave] of ['orientador','acudiente'].entries()) {
+    const valor = registro[clave];
+    if (!valor || typeof valor !== 'object') continue;
+    const firma = valor as Record<string, unknown>;
+    const tarjeta = lista[indice];
+    tarjeta.nombre = String(firma.nombre || tarjeta.nombre);
+    tarjeta.documento = String(firma.documento || tarjeta.documento || '');
+    if (typeof firma.imagen === 'string' && /^data:image\/(png|jpeg);base64,/.test(firma.imagen)) {
+      tarjeta.imagen = firma.imagen;
+    }
+    if (clave === 'acudiente' && firma.aceptacion === true) {
+      tarjeta.aceptacion = 'Aceptó el contenido de la entrevista.';
+    }
   }
   // Explicit field allowlist: never exports confidential additional notes or clinical supports.
   return generarDocumentoTexto('Entrevista de admisión',SECCIONES.map(seccion=>({
     ...seccion, campos:seccion.campos.map(([clave,titulo])=>({titulo,valor:datos[clave]??''})),
-  })),lista);
+  })),lista,{ margen: 64, justificar: true });
 }
 export async function descargarEntrevista(datos:Record<string,string>,firmas?:unknown) {
   const blob=await generarPdfEntrevista(datos,firmas);

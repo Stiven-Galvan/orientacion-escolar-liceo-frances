@@ -157,7 +157,7 @@ function permiteArchivar(entrevista: Entrevista) {
     entrevista.estado === "Sin seguimiento" &&
     entrevista.condiciones.length === 0 &&
     !entrevista.notasPrivadas.trim() &&
-    !entrevista.soporteProfesional
+    (!entrevista.soporteProfesional || entrevista.firmas?.adjunto === "tarjeta_profesional")
   );
 }
 type Props = { perfil: Perfil; rolVista: Rol; activa: boolean; onAbrirEstudiante: (id: string) => void; onPendientes: (valor: boolean) => void };
@@ -182,6 +182,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
   const [soporteProfesional, setSoporteProfesional] = useState<File | null>(
     null,
   );
+  const [adjuntoAnterior, setAdjuntoAnterior] = useState(false);
   const [detalleId, setDetalleId] = useState<string | null>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [mostrarArchivo, setMostrarArchivo] = useState(false);
@@ -232,7 +233,6 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
     () => entrevistaPrevia ? datosParaDocumento(entrevistaPrevia.datos) : null,
     [entrevistaPrevia],
   );
-  const requiereSoporte = condiciones.length > 0 && fuente !== FUENTES[0];
   function cambiar(campo: string, valor: string) {
     setDatos((prev) => ({ ...prev, [campo]: valor }));
     setFirmas(null);
@@ -248,6 +248,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
     setFuente(FUENTES[0]);
     setFirmas(null);
     setSoporteProfesional(null);
+    setAdjuntoAnterior(false);
     setDetalleId(null);
     setPreviewId(null);
     setMostrarArchivo(false);
@@ -298,7 +299,6 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
       orientador: prev.orientador.trim(),
     }));
     setError("");
-    setFirmas(null);
     setVista("firmas");
   }
   function seleccionarSoporte(archivo: File | undefined) {
@@ -312,21 +312,19 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
       !archivo.type ||
       ["application/pdf", "image/jpeg", "image/png"].includes(archivo.type);
     if (!extensionValida || !tipoValido) {
-      setSoporteProfesional(null);
       setErrorSoporte("Selecciona un PDF o una imagen JPG o PNG.");
       return;
     }
     if (archivo.size === 0) {
-      setSoporteProfesional(null);
       setErrorSoporte("El archivo está vacío.");
       return;
     }
     if (archivo.size > 20 * 1024 * 1024) {
-      setSoporteProfesional(null);
       setErrorSoporte("El soporte debe pesar como máximo 20 MB.");
       return;
     }
     setSoporteProfesional(archivo);
+    setAdjuntoAnterior(false);
     setError("");
   }
   function cambiarCondicion(condicion: string, seleccionada: boolean) {
@@ -337,8 +335,6 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
     setError("");
     if (nuevas.length === 0) {
       setFuente(FUENTES[0]);
-      setSoporteProfesional(null);
-      setErrorSoporte("");
     }
   }
   async function guardar(sinAdicionales: boolean) {
@@ -348,7 +344,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
       return;
     }
     if (!firmas) {
-      setError("Completa las firmas antes de registrar la entrevista.");
+      setError("Completa los datos y la aceptación del acudiente.");
       setVista("firmas");
       return;
     }
@@ -358,24 +354,16 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
       );
       return;
     }
-    if (!sinAdicionales && requiereSoporte && !soporteProfesional) {
-      setError(
-        "Adjunta el soporte profesional. Si aún no tienes documentación, registra la fuente como “Reportado por acudiente”.",
-      );
-      return;
+    if (sinAdicionales && (notas.trim() || condiciones.length > 0)) {
+      if (!window.confirm("Se descartarán las notas adicionales y las condiciones seleccionadas. ¿Continuar?")) return;
     }
-    if (
-      sinAdicionales &&
-      (notas.trim() || condiciones.length > 0 || soporteProfesional)
-    ) {
-      const confirmar = window.confirm(
-        "Esta opción descartará las notas adicionales, condiciones y soporte seleccionados. La entrevista se finalizará con la información del formato y las firmas. ¿Continuar?",
-      );
-      if (!confirmar) return;
-    }
+    const registroFirmas: Firmas = {
+      ...firmas,
+      adjunto: soporteProfesional ? (adjuntoAnterior ? "soporte_anterior" : "tarjeta_profesional") : undefined,
+    };
     operacion.current = true; setOcupado(true); setError(""); setMensaje("");
     try {
-      const item = await guardarEntrevista(borradorId, datos, firmas, sinAdicionales ? "" : notas.trim(), sinAdicionales ? [] : condiciones, !sinAdicionales && condiciones.length ? fuente : "", sinAdicionales, !sinAdicionales && requiereSoporte ? soporteProfesional : null, clasificacion || undefined, vistaDelegada);
+      const item = await guardarEntrevista(borradorId, datos, registroFirmas, sinAdicionales ? "" : notas.trim(), sinAdicionales ? [] : condiciones, !sinAdicionales && condiciones.length ? fuente : "", sinAdicionales, soporteProfesional, clasificacion || undefined, vistaDelegada);
       reemplazar(item); setDetalleId(null); setPreviewId(null); setFirmas(null); setSoporteProfesional(null); setMostrarArchivo(false); setVista("lista"); setErrorSoporte("");
       setMensaje("Entrevista guardada. Puedes consultar el informe desde el listado.");
     } catch (fallo) { setError(mensajeError(fallo)); }
@@ -459,7 +447,9 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
         try { const blob = await obtenerSoporte(item.soporteProfesional); archivo = new File([blob], item.soporteProfesional.name, { type: item.soporteProfesional.type }); }
         catch { setMensaje("El borrador se recuperó. Selecciona nuevamente el soporte antes de finalizar."); }
       }
-      setBorradorId(item.id); setDatos(item.datos); setNotas(item.notasPrivadas); setCondiciones(item.condiciones); setFuente(item.fuente || FUENTES[0]); setFirmas(item.firmas); setSoporteProfesional(archivo); setVista("adicionales");
+      setBorradorId(item.id); setDatos(item.datos); setNotas(item.notasPrivadas); setCondiciones(item.condiciones); setFuente(item.fuente || FUENTES[0]); setFirmas(item.firmas); setSoporteProfesional(archivo);
+      setAdjuntoAnterior(Boolean(item.soporteProfesional && item.firmas?.adjunto !== "tarjeta_profesional"));
+      setVista("firmas");
     } finally { operacion.current = false; setOcupado(false); }
   }
   async function descargarPDF(entrevista: Entrevista) {
@@ -537,7 +527,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
       {item.soporteProfesional && (
         <div className="en-support-box">
           <p className="en-muted">
-            <strong>Soporte profesional:</strong>{" "}
+            <strong>{item.firmas?.adjunto === "tarjeta_profesional" ? "Tarjeta profesional:" : "Soporte profesional:"}</strong>{" "}
             {item.soporteProfesional.name}
           </p>
           <button
@@ -681,7 +671,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
       <p className="en-warning">
         Las entrevistas finalizadas, firmas, observaciones y soportes se guardan de forma permanente.
         Los soportes son privados. Cada orientador consulta sus entrevistas; superadministradores y desarrollador pueden supervisarlas.
-        La firma capturada es un trazo con aceptación: no verifica por sí sola la identidad del firmante.
+        El orientador y el acudiente pueden firmar en pantalla o en el PDF impreso.
       </p>
       {vistaDelegada && <p className="en-warning">
         Estás actuando como {vistaDelegada === "orientador" ? "orientador" : "superadministrador"} desde tu cuenta de desarrollador. Los cambios se guardan y quedan registrados a tu nombre.
@@ -759,7 +749,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
                             {detalleId === item.id ? "Ocultar observaciones" : "Ver observaciones"}
                           </button>
                           {item.soporteProfesional && (
-                            <small>Con soporte profesional adjunto</small>
+                            <small>{item.firmas?.adjunto === "tarjeta_profesional" ? "Con tarjeta profesional adjunta" : "Con soporte profesional adjunto"}</small>
                           )}
                         </td>
                         <td>
@@ -1018,7 +1008,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
               <input
                 required
                 value={datos.orientador}
-                onChange={(event) => cambiar("orientador", event.target.value)}
+                readOnly
               />
             </label>
             {SECCIONES.map(([campo, titulo]) => (
@@ -1034,7 +1024,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
           </div>
           <div className="en-actions en-section">
             <button type="submit" className="primary-button">
-              Terminar entrevista y pasar a firmas →
+              Continuar a orientador y acudiente →
             </button>
             <button
               type="button"
@@ -1050,13 +1040,41 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
         <>
           <VistaPreviaEntrevista datos={datosParaDocumento(datos)} />
           <FirmasEntrevista
+            nombreOrientador={perfil.nombre}
+            inicial={firmas}
+            adjunto={
+              <div className="en-support-box">
+                <label className="en-field">
+                  Adjuntar tarjeta profesional
+                  <input
+                    type="file"
+                    accept=".pdf,.jpg,.jpeg,.png"
+                    onChange={(event) => {
+                      seleccionarSoporte(event.target.files?.[0]);
+                      event.target.value = "";
+                    }}
+                  />
+                </label>
+                <p className="en-muted">PDF, JPG o PNG de hasta 20 MB. El archivo queda en el expediente privado.</p>
+                {soporteProfesional && (
+                  <div>
+                    <p>{adjuntoAnterior ? "Soporte anterior" : "Tarjeta profesional"}: {soporteProfesional.name}</p>
+                    <button type="button" className="text-button" onClick={() => {
+                      setSoporteProfesional(null);
+                      setAdjuntoAnterior(false);
+                      setErrorSoporte("");
+                    }}>Quitar archivo</button>
+                  </div>
+                )}
+                {errorSoporte && <p className="en-warning" role="alert">{errorSoporte}</p>}
+              </div>
+            }
             onContinuar={(firmasCapturadas) => {
               setFirmas(firmasCapturadas);
               setError("");
               setVista("adicionales");
             }}
             onVolver={() => {
-              setFirmas(null);
               setError("");
               setVista("entrevista");
             }}
@@ -1074,9 +1092,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
             </div>
           </div>
           <p className="en-muted en-section">
-            Las firmas ya fueron capturadas. Las notas adicionales, condiciones
-            y soporte profesional quedan fuera de la vista previa y del PDF de
-            la entrevista.
+            Las observaciones adicionales y los archivos adjuntos se guardan en el expediente privado.
           </p>
           <form
             onSubmit={(event) => {
@@ -1126,8 +1142,6 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
                     value={fuente}
                     onChange={(event) => {
                       setFuente(event.target.value);
-                      setSoporteProfesional(null);
-                      setErrorSoporte("");
                       setError("");
                     }}
                   >
@@ -1138,49 +1152,6 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
                     ))}
                   </select>
                 </label>
-                {requiereSoporte && (
-                  <div className="en-support-box">
-                    <label className="en-field">
-                      Soporte profesional obligatorio *
-                      <input
-                        type="file"
-                        accept=".pdf,.jpg,.jpeg,.png"
-                        onChange={(event) => {
-                          seleccionarSoporte(event.target.files?.[0]);
-                          event.target.value = "";
-                        }}
-                      />
-                    </label>
-                    <p className="en-muted">
-                      PDF, JPG o PNG. Máximo 20 MB. El archivo se subirá al almacenamiento privado al finalizar la entrevista.
-                    </p>
-                    {soporteProfesional && (
-                      <div>
-                        <p className="en-message">
-                          Seleccionado: {soporteProfesional.name}
-                          {" · "}
-                          {(soporteProfesional.size / 1024 / 1024).toFixed(2)}
-                          {" MB"}
-                        </p>
-                        <button
-                          type="button"
-                          className="text-button"
-                          onClick={() => {
-                            setSoporteProfesional(null);
-                            setErrorSoporte("");
-                          }}
-                        >
-                          Quitar soporte
-                        </button>
-                      </div>
-                    )}
-                    {errorSoporte && (
-                      <p className="en-warning" role="alert">
-                        {errorSoporte}
-                      </p>
-                    )}
-                  </div>
-                )}
               </div>
             )}
             {mostrarClasificacion && <ClasificarAdmision valor={clasificacion} onChange={setClasificacion} />}
@@ -1199,16 +1170,11 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
                 type="button"
                 className="text-button"
                 onClick={() => {
-                  const confirmar = window.confirm(
-                    "Si vuelves al formato tendrás que capturar las firmas nuevamente. ¿Continuar?",
-                  );
-                  if (!confirmar) return;
-                  setFirmas(null);
                   setError("");
-                  setVista("entrevista");
+                  setVista("firmas");
                 }}
               >
-                Volver al formato
+                Volver a orientador y acudiente
               </button>
             </div>
           </form>

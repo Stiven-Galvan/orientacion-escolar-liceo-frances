@@ -376,3 +376,34 @@
     background: #f7f9f5;
   }
 }
+
+.en-signatures-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 16px;
+}
+
+.en-signature-card {
+  min-width: 0;
+}
+
+.en-signature-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.en-signature-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 1;
+  margin: 10px 0;
+  outline: 1px solid #a9bcb4;
+  border-radius: 6px;
+  background: #fff;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
