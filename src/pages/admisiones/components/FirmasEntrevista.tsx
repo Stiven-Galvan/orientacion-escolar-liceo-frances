@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent, PointerEvent, ReactNode } from "react";
+import type { FormEvent, PointerEvent } from "react";
 
 export type Firma = {
   nombre: string;
@@ -19,7 +19,8 @@ export type Firmas = {
 type Props = {
   nombreOrientador: string;
   inicial: Firmas | null;
-  adjunto: ReactNode;
+  tarjetaProfesional: string;
+  onTarjetaProfesional: (valor: string) => void;
   onContinuar: (firmas: Firmas) => void;
   onVolver: () => void;
 };
@@ -124,7 +125,7 @@ function LienzoFirma({ persona, imagenInicial, onChange }: {
   );
 }
 
-export default function FirmasEntrevista({ nombreOrientador, inicial, adjunto, onContinuar, onVolver }: Props) {
+export default function FirmasEntrevista({ nombreOrientador, inicial, tarjetaProfesional, onTarjetaProfesional, onContinuar, onVolver }: Props) {
   const [orientador, setOrientador] = useState(() => ({
     ...firmaVacia(nombreOrientador),
     imagen: inicial?.orientador.nombre === nombreOrientador ? inicial.orientador.imagen : "",
@@ -153,7 +154,11 @@ export default function FirmasEntrevista({ nombreOrientador, inicial, adjunto, o
           <p><strong>{nombreOrientador}</strong></p>
           <LienzoFirma persona="orientación" imagenInicial={inicial?.orientador.nombre === nombreOrientador ? inicial.orientador.imagen : ""}
             onChange={imagen => setOrientador(actual => ({ ...actual, imagen }))} />
-          {adjunto}
+          <label className="en-field en-section">
+            Número de tarjeta profesional
+            <input type="text" maxLength={40} value={tarjetaProfesional}
+              onChange={evento => onTarjetaProfesional(evento.target.value)} />
+          </label>
         </fieldset>
         <fieldset className="en-signature-card">
           <legend>Padre, madre o acudiente</legend>

@@ -21,7 +21,13 @@ const SECCIONES = [
 export function generarPdfEntrevista(datos:Record<string,string>,firmas?:unknown) {
   const registro=firmas&&typeof firmas==='object'?firmas as Record<string,unknown>:{};
   const lista: FirmaDocumento[] = [
-    { cargo: 'Orientador', nombre: datos.orientador ?? '', lineaManuscrita: true },
+    {
+      cargo: 'Orientador',
+      nombre: datos.orientador ?? '',
+      etiquetaDocumento: 'Tarjeta profesional',
+      documento: datos.tarjetaProfesional?.trim() || '____________________',
+      lineaManuscrita: true,
+    },
     { cargo: 'Padre, madre o acudiente', nombre: '', documento: '____________________', lineaManuscrita: true },
   ];
   for (const [indice, clave] of ['orientador','acudiente'].entries()) {
@@ -30,7 +36,7 @@ export function generarPdfEntrevista(datos:Record<string,string>,firmas?:unknown
     const firma = valor as Record<string, unknown>;
     const tarjeta = lista[indice];
     tarjeta.nombre = String(firma.nombre || tarjeta.nombre);
-    tarjeta.documento = String(firma.documento || tarjeta.documento || '');
+    if (clave === 'acudiente') tarjeta.documento = String(firma.documento || tarjeta.documento || '');
     if (typeof firma.imagen === 'string' && /^data:image\/(png|jpeg);base64,/.test(firma.imagen)) {
       tarjeta.imagen = firma.imagen;
     }

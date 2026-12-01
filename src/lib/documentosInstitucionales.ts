@@ -104,7 +104,7 @@ type SeccionDocumento = {
   campos: { titulo: string; valor: string }[];
   columnas?: 1 | 2;
 };
-export type FirmaDocumento = { nombre: string; documento?: string; cargo?: string; imagen?: string; lineaManuscrita?: boolean; aceptacion?: string };
+export type FirmaDocumento = { nombre: string; documento?: string; etiquetaDocumento?: string; cargo?: string; imagen?: string; lineaManuscrita?: boolean; aceptacion?: string };
 
 export async function generarDocumentoTexto(
   titulo: string,
@@ -186,7 +186,7 @@ export async function generarDocumentoTexto(
         : undefined;
       const textos=[
         ...lineas(firma.nombre || 'Nombre: __________________________',normal,10,anchoFirma),
-        ...(firma.documento ? lineas('Documento: '+firma.documento,normal,10,anchoFirma) : []),
+        ...(firma.documento ? lineas((firma.etiquetaDocumento ?? 'Documento') + ': ' + firma.documento,normal,10,anchoFirma) : []),
         ...(firma.aceptacion ? lineas(firma.aceptacion,normal,10,anchoFirma) : []),
       ];
       return {firma,imagen,textos};
