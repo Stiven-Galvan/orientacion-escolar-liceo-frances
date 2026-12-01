@@ -56,10 +56,12 @@ export async function guardarEntrevista(id: string, datos: Record<string,string>
     return convertirEntrevista(fila);
   }
   if (archivo) {
-    const preparacion = await supabase.functions.invoke("preparar-soportes", { body: {} });
-    if (preparacion.error || !preparacion.data?.ok) throw new Error("No se pudo preparar el almacenamiento. Revisa tu sesión y reintenta; el borrador se conserva.");
     const subida = await supabase.storage.from(BUCKET_SOPORTES).upload(`${id}/soporte`, archivo, { upsert: true, contentType: tipo!, cacheControl: "0" });
     if (subida.error) throw new Error(`No terminó la subida del soporte: ${subida.error.message}. El borrador se conserva.`);
+  }
+  if (fila.limpiarSoporte === true) {
+    const retiro = await supabase.storage.from(BUCKET_SOPORTES).remove([`${id}/soporte`]);
+    if (retiro.error) throw new Error("No se pudo retirar el archivo anterior. El borrador se conserva.");
   }
   fila = await operarEntrevista("finalizar", id, { clasificacion }, vista);
   return convertirEntrevista(fila);

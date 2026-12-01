@@ -104,15 +104,20 @@ type SeccionDocumento = {
   campos: { titulo: string; valor: string }[];
   columnas?: 1 | 2;
 };
-export type FirmaDocumento = { nombre: string; documento?: string; cargo?: string; imagen: string };
+export type FirmaDocumento = { nombre: string; documento?: string; cargo?: string; imagen?: string; lineaManuscrita?: boolean; aceptacion?: string };
 
-export async function generarDocumentoTexto(titulo: string, secciones: SeccionDocumento[], firmas: FirmaDocumento[] = []) {
+export async function generarDocumentoTexto(
+  titulo: string,
+  secciones: SeccionDocumento[],
+  firmas: FirmaDocumento[] = [],
+  { margen = 52, justificar = false }: { margen?: number; justificar?: boolean } = {},
+) {
   const doc=await PDFDocument.create();
   doc.registerFontkit(fontkit);
   const [fn,fb]=await Promise.all([recurso('fonts/DejaVuSans.ttf'),recurso('fonts/DejaVuSans-Bold.ttf')]);
   const normal=await doc.embedFont(fn,{subset:true}), bold=await doc.embedFont(fb,{subset:true});
   const tinta=rgb(.12,.22,.18), subtitulo=rgb(.14,.33,.27), fondo=rgb(.93,.96,.94);
-  const ancho=508, margen=52, limite=72, paso=14;
+  const ancho=612-2*margen, limite=72, paso=14;
   let pagina=doc.addPage([612,792]), y=729;
   function nuevaPagina() { pagina=doc.addPage([612,792]); y=729; }
   function encabezado(texto: string, minimo: number) {
@@ -125,6 +130,20 @@ export async function generarDocumentoTexto(titulo: string, secciones: SeccionDo
     pagina.drawText(texto,{x,y:alto,font,size,color:tinta});
   }
 
+  function dibujarValor(texto: string, x: number, anchoCelda: number, justificado: boolean) {
+    const palabras = texto.split(' ');
+    if (!justificado || palabras.length < 2) {
+      dibujar(texto,x,y,normal,11);
+      return;
+    }
+    const anchos = palabras.map(palabra => normal.widthOfTextAtSize(palabra,11));
+    const espacio = (anchoCelda - anchos.reduce((total, valor) => total + valor, 0)) / (palabras.length - 1);
+    palabras.forEach((palabra, indice) => {
+      dibujar(palabra,x,y,normal,11);
+      x += anchos[indice] + espacio;
+    });
+  }
+
   for(const seccion of secciones) {
     encabezado(seccion.titulo,72);
     const columnas=seccion.columnas??1;
@@ -132,7 +151,13 @@ export async function generarDocumentoTexto(titulo: string, secciones: SeccionDo
     for(let i=0;i<seccion.campos.length;i+=columnas) {
       const celdas=seccion.campos.slice(i,i+columnas).map(campo=>({
         etiqueta:lineas(campo.titulo,bold,9,anchoCelda),
-        valor:lineas(campo.valor?.trim()||'Sin registrar',normal,11,anchoCelda),
+        valor:(campo.valor?.trim()||'Sin registrar').split('\n').flatMap(parrafo => {
+          const renglones = lineas(parrafo,normal,11,anchoCelda);
+          return renglones.map((texto, indice) => ({
+            texto,
+            justificado: justificar && columnas === 1 && indice < renglones.length - 1,
+          }));
+        }),
       }));
       const etiquetas=Math.max(...celdas.map(c=>c.etiqueta.length));
       const valores=Math.max(...celdas.map(c=>c.valor.length));
@@ -142,7 +167,10 @@ export async function generarDocumentoTexto(titulo: string, secciones: SeccionDo
       y-=etiquetas*12;
       for(let k=0;k<valores;k++) {
         if(y<limite) { nuevaPagina(); encabezado(seccion.titulo+' · Continuación',72); }
-        celdas.forEach((c,j)=>{ if(c.valor[k]!==undefined) dibujar(c.valor[k],margen+j*(anchoCelda+20),y,normal,11); });
+        celdas.forEach((c,j)=>{
+          const renglon = c.valor[k];
+          if (renglon) dibujarValor(renglon.texto,margen+j*(anchoCelda+20),anchoCelda,renglon.justificado);
+        });
         y-=paso;
       }
       y-=8;
@@ -153,24 +181,35 @@ export async function generarDocumentoTexto(titulo: string, secciones: SeccionDo
   for(let i=0;i<firmas.length;i+=2) {
     const pareja=firmas.slice(i,i+2), anchoFirma=(ancho-20)/2;
     const tarjetas=await Promise.all(pareja.map(async firma=>{
-      const imagen=firma.imagen.startsWith('data:image/jpeg')?await doc.embedJpg(firma.imagen):await doc.embedPng(firma.imagen);
-      const textos=[...lineas(firma.nombre||'Sin registrar',normal,10,anchoFirma),
-        ...(firma.documento?lineas('Documento: '+firma.documento,normal,10,anchoFirma):[])];
+      const imagen=firma.imagen
+        ? await (firma.imagen.startsWith('data:image/jpeg') ? doc.embedJpg(firma.imagen) : doc.embedPng(firma.imagen))
+        : undefined;
+      const textos=[
+        ...lineas(firma.nombre || 'Nombre: __________________________',normal,10,anchoFirma),
+        ...(firma.documento ? lineas('Documento: '+firma.documento,normal,10,anchoFirma) : []),
+        ...(firma.aceptacion ? lineas(firma.aceptacion,normal,10,anchoFirma) : []),
+      ];
       return {firma,imagen,textos};
     }));
     const alto=91+Math.max(...tarjetas.map(t=>t.textos.length))*13;
     encabezado(i?'Firmas · Continuación':'Firmas',alto+27);
     for(const [j,{firma,imagen,textos}] of tarjetas.entries()) {
-      const x=margen+j*(anchoFirma+20), medida=imagen.scaleToFit(anchoFirma,43);
+      const x=margen+j*(anchoFirma+20);
       dibujar(firma.cargo||'Firma',x,y,bold,9);
-      pagina.drawImage(imagen,{x,y:y-55,width:medida.width,height:medida.height});
+      if (imagen) {
+        const medida=imagen.scaleToFit(anchoFirma,43);
+        pagina.drawImage(imagen,{x,y:y-55,width:medida.width,height:medida.height});
+      }
+      if (firma.lineaManuscrita) {
+        pagina.drawLine({start:{x,y:y-59},end:{x:x+anchoFirma,y:y-59},thickness:.65,color:tinta});
+      }
       textos.forEach((texto,k)=>dibujar(texto,x,y-70-k*13,normal,10));
     }
     y-=alto;
   }
   return aplicarPlantillaInstitucional(doc,{
     titulo,superior:740,inferior:64,
-    nota:firmas.length?'Firmas electrónicas vinculadas al registro; sin certificación digital.':undefined,
+    nota:firmas.some(firma=>firma.imagen)?'Firmas electrónicas vinculadas al registro; sin certificación digital.':undefined,
   });
 }
 export function descargarDocumento(blob:Blob,nombre:string){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=nombre;document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),60000);}
