@@ -8,6 +8,15 @@ export type Cita = {
  lugar:string; participantes:string; descripcion:string; estado:EstadoAgenda; resultado:string;
  creado_por:string; creado_nombre:string; creado_en:string; actualizado_en:string; version:number;
 };
+export type CitaEquipo = Pick<Cita, "id" | "inicio" | "fin" | "tipo" | "responsable_nombre">;
+
+export async function agendaEquipoDia(dia: string, estado: string, signal: AbortSignal): Promise<CitaEquipo[]> {
+  if (!supabase) throw new Error("No hay conexión con Supabase.");
+  const { data, error } = await supabase.rpc("agenda_equipo_dia", { p_dia: dia, p_estado: estado }).abortSignal(signal);
+  if (error) throw error;
+  return data ?? [];
+}
+
 export type Responsable = {id:string;nombre:string};
 export type AlumnoAgenda = {id:string;nombre:string;numero_documento:string|null};
 export type CambioAgenda = {id:number;accion:string;fecha:string;actor_nombre:string|null;anterior:Partial<Cita>|null;nuevo:Partial<Cita>|null};

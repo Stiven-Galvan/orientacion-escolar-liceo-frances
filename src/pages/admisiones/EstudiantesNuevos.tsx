@@ -9,6 +9,7 @@ import { mensajeError } from "../estudiantes/modelos";
 import type { FormEvent } from "react";
 import "./EstudiantesNuevos.css";
 import BotonesDocumento from "./components/BotonesDocumento";
+import EntrevistasEquipo from "./components/EntrevistasEquipo";
 import FirmasEntrevista from "./components/FirmasEntrevista";
 import type { Firmas } from "./components/FirmasEntrevista";
 import VistaPreviaEntrevista from "./components/VistaPreviaEntrevista";
@@ -138,6 +139,7 @@ function datosIniciales(orientador: string): DatosEntrevista {
     eps: "",
     ips: "",
     orientador,
+    tarjetaProfesional: "",
     grupo: "",
     esPrueba: "false",
     historiaEscolar: "",
@@ -174,6 +176,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
   const [notas, setNotas] = useState("");
   const [condiciones, setCondiciones] = useState<string[]>([]);
   const [fuente, setFuente] = useState(FUENTES[0]);
+  const [revisionEquipo, setRevisionEquipo] = useState(0);
   const [entrevistas, setEntrevistas] = useState<Entrevista[]>([]);
   const [borradorId, setBorradorId] = useState<string>(() => crypto.randomUUID());
   const [cargando, setCargando] = useState(true);
@@ -189,7 +192,6 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
   const [gradoDashboard, setGradoDashboard] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [error, setError] = useState("");
-  const [errorSoporte, setErrorSoporte] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const operacion = useRef(false);
   const formularioAbierto = vista === "entrevista" || vista === "firmas" || vista === "adicionales";
@@ -204,6 +206,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
     return () => window.removeEventListener("beforeunload", avisar);
   }, [formularioAbierto, ocupado]);
   const actualizar = useCallback(async () => {
+    setRevisionEquipo(valor => valor + 1);
     setCargando(true);
     try { setEntrevistas(await cargarEntrevistas(undefined, mostrarClasificacion, vistaDelegada, perfil.auth_user_id)); }
     catch (fallo) { setError(mensajeError(fallo)); }
@@ -254,7 +257,6 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
     setMostrarArchivo(false);
     setMensaje("");
     setError("");
-    setErrorSoporte("");
     setVista("entrevista");
   }
   function volverLista() {
@@ -263,7 +265,6 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
     setPreviewId(null);
     setMensaje("");
     setError("");
-    setErrorSoporte("");
   }
   function cancelarEntrevista() {
     const confirmar = window.confirm(
@@ -301,32 +302,6 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
     setError("");
     setVista("firmas");
   }
-  function seleccionarSoporte(archivo: File | undefined) {
-    setErrorSoporte("");
-    if (!archivo) return;
-    const extension = archivo.name.split(".").pop()?.toLowerCase();
-    const extensionValida =
-      extension !== undefined &&
-      ["pdf", "jpg", "jpeg", "png"].includes(extension);
-    const tipoValido =
-      !archivo.type ||
-      ["application/pdf", "image/jpeg", "image/png"].includes(archivo.type);
-    if (!extensionValida || !tipoValido) {
-      setErrorSoporte("Selecciona un PDF o una imagen JPG o PNG.");
-      return;
-    }
-    if (archivo.size === 0) {
-      setErrorSoporte("El archivo está vacío.");
-      return;
-    }
-    if (archivo.size > 20 * 1024 * 1024) {
-      setErrorSoporte("El soporte debe pesar como máximo 20 MB.");
-      return;
-    }
-    setSoporteProfesional(archivo);
-    setAdjuntoAnterior(false);
-    setError("");
-  }
   function cambiarCondicion(condicion: string, seleccionada: boolean) {
     const nuevas = seleccionada
       ? [...condiciones, condicion]
@@ -363,11 +338,11 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
     };
     operacion.current = true; setOcupado(true); setError(""); setMensaje("");
     try {
-      const item = await guardarEntrevista(borradorId, datos, registroFirmas, sinAdicionales ? "" : notas.trim(), sinAdicionales ? [] : condiciones, !sinAdicionales && condiciones.length ? fuente : "", sinAdicionales, soporteProfesional, clasificacion || undefined, vistaDelegada);
-      reemplazar(item); setDetalleId(null); setPreviewId(null); setFirmas(null); setSoporteProfesional(null); setMostrarArchivo(false); setVista("lista"); setErrorSoporte("");
+      const item = await guardarEntrevista(borradorId, { ...datos, tarjetaProfesional: datos.tarjetaProfesional?.trim() ?? "" }, registroFirmas, sinAdicionales ? "" : notas.trim(), sinAdicionales ? [] : condiciones, !sinAdicionales && condiciones.length ? fuente : "", sinAdicionales, soporteProfesional, clasificacion || undefined, vistaDelegada);
+      reemplazar(item); setDetalleId(null); setPreviewId(null); setFirmas(null); setSoporteProfesional(null); setMostrarArchivo(false); setVista("lista");
       setMensaje("Entrevista guardada. Puedes consultar el informe desde el listado.");
     } catch (fallo) { setError(mensajeError(fallo)); }
-    finally { operacion.current = false; setOcupado(false); }
+    finally { operacion.current = false; setOcupado(false); setRevisionEquipo(valor => valor + 1); }
   }
   async function actualizarClasificacion(item: Entrevista) {
     if (!clasificacion || operacion.current) return;
@@ -407,14 +382,14 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
       setAdmitidoReciente(String(fila.estudiante_id));
       setMensaje("Admitido: el expediente completo está en Estudiantes y ya no aparece en Estudiantes nuevos.");
     } catch (fallo) { setError(mensajeError(fallo)); await actualizar(); }
-    finally { operacion.current = false; setOcupado(false); }
+    finally { operacion.current = false; setOcupado(false); setRevisionEquipo(valor => valor + 1); }
   }
   async function completarRechazo(item: Entrevista) {
     if (!puedeDecidir || operacion.current) return;
     operacion.current = true; setOcupado(true); setError(""); setMensaje("");
     try { await rechazarEntrevista(item, vistaDelegada); setEntrevistas(prev => prev.filter(e => e.id !== item.id)); setMensaje("Rechazo completado: entrevista, firmas y soportes eliminados."); }
     catch (fallo) { await actualizar(); setError(mensajeError(fallo)); }
-    finally { operacion.current = false; setOcupado(false); }
+    finally { operacion.current = false; setOcupado(false); setRevisionEquipo(valor => valor + 1); }
   }
   async function cambiarArchivo(id: string, archivado: boolean) {
     if (operacion.current) return;
@@ -423,7 +398,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
     operacion.current = true; setOcupado(true); setError(""); setMensaje("");
     try { reemplazar(convertirEntrevista(await operarEntrevista("archivar", id, { archivado, version: item.version }))); setMensaje(archivado ? "Entrevista archivada." : "Entrevista restaurada."); }
     catch (fallo) { setError(mensajeError(fallo)); await actualizar(); }
-    finally { operacion.current = false; setOcupado(false); }
+    finally { operacion.current = false; setOcupado(false); setRevisionEquipo(valor => valor + 1); }
   }
   function archivarEntrevista(id: string) { void cambiarArchivo(id, true); }
   function restaurarEntrevista(id: string) { void cambiarArchivo(id, false); }
@@ -435,7 +410,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
     operacion.current = true; setOcupado(true); setError(""); setMensaje("");
     try { await eliminarEntrevista(item, item.datos.nombre); setEntrevistas(prev => prev.filter(e => e.id !== item.id)); setDetalleId(null); setPreviewId(null); setMensaje("Entrevista y archivos eliminados. El historial de la acción se conserva."); }
     catch (fallo) { setError(mensajeError(fallo)); await actualizar(); }
-    finally { operacion.current = false; setOcupado(false); }
+    finally { operacion.current = false; setOcupado(false); setRevisionEquipo(valor => valor + 1); }
   }
   async function continuarBorrador(item: Entrevista) {
     setClasificacion("");
@@ -445,12 +420,12 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
       let archivo: File | null = null;
       if (item.soporteProfesional) {
         try { const blob = await obtenerSoporte(item.soporteProfesional); archivo = new File([blob], item.soporteProfesional.name, { type: item.soporteProfesional.type }); }
-        catch { setMensaje("El borrador se recuperó. Selecciona nuevamente el soporte antes de finalizar."); }
+        catch { setMensaje("El borrador se recuperó. No se pudo descargar el soporte anterior."); }
       }
       setBorradorId(item.id); setDatos(item.datos); setNotas(item.notasPrivadas); setCondiciones(item.condiciones); setFuente(item.fuente || FUENTES[0]); setFirmas(item.firmas); setSoporteProfesional(archivo);
       setAdjuntoAnterior(Boolean(item.soporteProfesional && item.firmas?.adjunto !== "tarjeta_profesional"));
       setVista("firmas");
-    } finally { operacion.current = false; setOcupado(false); }
+    } finally { operacion.current = false; setOcupado(false); setRevisionEquipo(valor => valor + 1); }
   }
   async function descargarPDF(entrevista: Entrevista) {
     try {
@@ -670,7 +645,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
       </div>
       <p className="en-warning">
         Las entrevistas finalizadas, firmas, observaciones y soportes se guardan de forma permanente.
-        Los soportes son privados. Cada orientador consulta sus entrevistas; superadministradores y desarrollador pueden supervisarlas.
+        Cada orientador puede ver el resumen del equipo y abrir sus propias entrevistas.
         El orientador y el acudiente pueden firmar en pantalla o en el PDF impreso.
       </p>
       {vistaDelegada && <p className="en-warning">
@@ -687,6 +662,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
         </p>
       )}
       {admitidoReciente && vista === "lista" && <button type="button" className="primary-button" onClick={() => onAbrirEstudiante(admitidoReciente)}>Ver expediente en Estudiantes</button>}
+      {vista === "lista" && activa && <EntrevistasEquipo revision={revisionEquipo} />}
       {cargando && <p role="status">Consultando entrevistas guardadas…</p>}
       {vista === "lista" && entrevistas.some(item => item.estado === "Borrador" || item.eliminando || item.estado === "No admitido") && <section className="panel en-section"><h2>Guardados o eliminaciones pendientes</h2>{entrevistas.filter(item => item.estado === "Borrador" || item.eliminando || item.estado === "No admitido").map(item => <div className="en-archive-row" key={item.id}><div><strong>{item.datos.nombre}</strong><small>{item.borradoMotivo === "rechazo" || item.estado === "No admitido" ? "Rechazo pendiente de terminar" : item.eliminando ? "Eliminación pendiente" : "Borrador guardado sin finalizar"}</small></div><div>{puedeDecidir && (item.borradoMotivo === "rechazo" || item.estado === "No admitido") && <button type="button" className="en-secondary en-danger" onClick={() => void completarRechazo(item)}>Completar rechazo</button>}{!item.eliminando && item.estado === "Borrador" && (item.creadoPor === perfil.auth_user_id || perfil.rol === "desarrollador") && <button type="button" className="en-secondary" onClick={() => void continuarBorrador(item)}>Continuar borrador</button>}{["superadministrador", "desarrollador"].includes(rolAdmision) && <button type="button" className="en-secondary en-danger" onClick={() => void borrar(item)}>{item.eliminando ? "Reintentar eliminación" : "Eliminar borrador"}</button>}</div></div>)}</section>}
       {vista === "lista" && (
@@ -1042,33 +1018,8 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
           <FirmasEntrevista
             nombreOrientador={perfil.nombre}
             inicial={firmas}
-            adjunto={
-              <div className="en-support-box">
-                <label className="en-field">
-                  Adjuntar tarjeta profesional
-                  <input
-                    type="file"
-                    accept=".pdf,.jpg,.jpeg,.png"
-                    onChange={(event) => {
-                      seleccionarSoporte(event.target.files?.[0]);
-                      event.target.value = "";
-                    }}
-                  />
-                </label>
-                <p className="en-muted">PDF, JPG o PNG de hasta 20 MB. El archivo queda en el expediente privado.</p>
-                {soporteProfesional && (
-                  <div>
-                    <p>{adjuntoAnterior ? "Soporte anterior" : "Tarjeta profesional"}: {soporteProfesional.name}</p>
-                    <button type="button" className="text-button" onClick={() => {
-                      setSoporteProfesional(null);
-                      setAdjuntoAnterior(false);
-                      setErrorSoporte("");
-                    }}>Quitar archivo</button>
-                  </div>
-                )}
-                {errorSoporte && <p className="en-warning" role="alert">{errorSoporte}</p>}
-              </div>
-            }
+            tarjetaProfesional={datos.tarjetaProfesional ?? ""}
+            onTarjetaProfesional={(valor) => setDatos(prev => ({ ...prev, tarjetaProfesional: valor }))}
             onContinuar={(firmasCapturadas) => {
               setFirmas(firmasCapturadas);
               setError("");
