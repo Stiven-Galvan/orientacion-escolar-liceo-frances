@@ -44,3 +44,14 @@
 .estudiantes-admision>.personal-peligro { margin-top:16px; }
 .estudiantes-observaciones-privadas { margin-top:18px; padding:14px; border-radius:9px; background:#faf6ed; line-height:1.7; }
 .estudiantes-observaciones-privadas summary { cursor:pointer; font-weight:600; }
+
+.estudiantes-peligro {
+  color: #9f2e24;
+  border-color: #e3b5ae;
+  background: #fff1ef;
+}
+.compromiso-privado { margin-top: 16px; min-width: min(260px, 65vw); }
+.compromiso-privado-campo { display: grid; gap: 6px; margin-bottom: 12px; }
+.compromiso-privado-campo select,
+.compromiso-privado-campo textarea { width: 100%; }
+.compromiso-privado-motivo { white-space: pre-wrap; overflow-wrap: anywhere; }

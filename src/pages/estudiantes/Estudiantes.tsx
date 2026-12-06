@@ -7,8 +7,19 @@ import type { Resumen, Ficha } from "./modelos";
 import FormularioEstudiante from "./FormularioEstudiante";
 import FichaEstudiante from "./FichaEstudiante";
 import MisEstudiantes from "./MisEstudiantes";
+import CompromisoPrivado from "./CompromisoPrivado";
+import type { Clasificacion } from "../admisiones/escalaAdmision";
+import "../admisiones/clasificacion.css";
 import { eliminarRegistro } from "../../lib/eliminaciones";
 import "./Estudiantes.css";
+
+const clasificacionesEstudiante: Record<Clasificacion, string> = {
+  verde: "Sin seguimiento especial",
+  amarillo: "En observación",
+  azul: "Seguimiento",
+  morado: "PIAR",
+  rojo: "Seguimiento prioritario",
+};
 
 type Props = { perfil: Perfil; rolVista: Rol; onPendientes: (valor: boolean) => void; abrirId?: string | null; remisionId?:string|null; onCancelarRemision?:()=>void; onRemisionRegistrada?:()=>void; onAbrirRemision?:(id:string)=>void };
 export default function Estudiantes({ perfil, rolVista, onPendientes, abrirId, remisionId, onCancelarRemision, onRemisionRegistrada, onAbrirRemision }: Props) {
@@ -16,6 +27,11 @@ export default function Estudiantes({ perfil, rolVista, onPendientes, abrirId, r
   const [vista, setVista] = useState<"lista" | "nuevo" | "ficha" | "editar">("lista");
   const [filtros, setFiltros] = useState({ busqueda: "", anio: "", grado: "", estado: "", pagina: 1 });
   const [listado, setListado] = useState<{ estudiantes: Resumen[]; total: number }>({ estudiantes: [], total: 0 });
+  const puedeEliminar = ["superadministrador", "desarrollador"].includes(perfil.rol);
+  const [clasificaciones, setClasificaciones] = useState<Record<string, Clasificacion | null>>({});
+  const [editandoClasificacion, setEditandoClasificacion] = useState<string | null>(null);
+  const [clasificacionElegida, setClasificacionElegida] = useState<Clasificacion | "">("");
+  const [estudianteAbierto, setEstudianteAbierto] = useState<string | null>(null);
   const [ficha, setFicha] = useState<Ficha | null>(null);
   const [cargando, setCargando] = useState(true);
   const [abriendo, setAbriendo] = useState(false);
@@ -34,7 +50,16 @@ export default function Estudiantes({ perfil, rolVista, onPendientes, abrirId, r
           const { data, error: fallo } = await cliente.rpc("listar_estudiantes", { p_busqueda: filtros.busqueda, p_anio: filtros.anio ? Number(filtros.anio) : null, p_grado: filtros.grado || null, p_estado: filtros.estado || null, p_pagina: filtros.pagina }).abortSignal(controller.signal);
           if (controller.signal.aborted) return;
           if (fallo) throw fallo;
-          setListado(data as { estudiantes: Resumen[]; total: number });
+          const nuevaLista = data as { estudiantes: Resumen[]; total: number };
+          const ids = nuevaLista.estudiantes.map(estudiante => estudiante.id);
+          if (ids.length) {
+            const { data: seguimiento, error: errorSeguimiento } = await cliente.from("estudiantes_seguimiento_privado")
+              .select("estudiante_id,clasificacion").in("estudiante_id", ids).abortSignal(controller.signal);
+            if (controller.signal.aborted) return;
+            if (errorSeguimiento) setErrorLista(mensajeError(errorSeguimiento));
+            setClasificaciones(Object.fromEntries((seguimiento ?? []).map(item => [item.estudiante_id, item.clasificacion])));
+          } else setClasificaciones({});
+          setListado(nuevaLista);
         } catch (fallo) { if (!controller.signal.aborted) { setListado({ estudiantes: [], total: 0 }); setErrorLista(mensajeError(fallo)); } }
         finally { if (!controller.signal.aborted) setCargando(false); }
       })();
@@ -68,20 +93,41 @@ export default function Estudiantes({ perfil, rolVista, onPendientes, abrirId, r
     setVista("lista"); setRefrescar(valor => valor + 1); void abrirFicha(id, true);
   }
 
-  async function borrarRegistro(tipo: "estudiante" | "matricula", id: string) {
-    if (!["superadministrador", "desarrollador"].includes(perfil.rol) || !ficha || abriendo) return;
+  async function clasificarEstudiante(estudiante: Resumen) {
+    if (!supabase || abriendo || estudiante.eliminando) return;
+    setError(""); setMensaje(""); setAbriendo(true);
+    try {
+      const { error } = await supabase.from("estudiantes_seguimiento_privado").upsert({
+        estudiante_id: estudiante.id, clasificacion: clasificacionElegida || null,
+      });
+      if (error) throw error;
+      setClasificaciones(prev => ({ ...prev, [estudiante.id]: clasificacionElegida || null }));
+      setEditandoClasificacion(null);
+      setMensaje("Clasificación interna guardada.");
+    } catch (fallo) { setError(mensajeError(fallo)); }
+    finally { setAbriendo(false); }
+  }
+
+  async function borrarRegistro(tipo: "estudiante" | "matricula", id: string, nombre?: string) {
+    if (!puedeEliminar || abriendo || (tipo === "estudiante" && !nombre)) return;
     const esperado = "ELIMINAR";
-    const confirmacion = window.prompt(tipo === "estudiante" ? `Se eliminará el expediente completo: ficha, matrículas, entrevistas vinculadas, firmas, soportes y observaciones docentes. El historial de la acción se conserva. Escribe ELIMINAR para confirmar la baja de ${ficha.estudiante.nombre}` : "Se eliminará esta matrícula, conservando la ficha y el historial. Escribe ELIMINAR para confirmar.");
+    const confirmacion = window.prompt(tipo === "estudiante" ? `Se eliminará el expediente completo: ficha, matrículas, entrevistas vinculadas, firmas, soportes y observaciones docentes. El historial de la acción se conserva. Escribe ELIMINAR para confirmar la baja de ${nombre}` : "Se eliminará esta matrícula, conservando la ficha y el historial. Escribe ELIMINAR para confirmar.");
     if (confirmacion === null) return;
     if (confirmacion.trim().toUpperCase() !== esperado) { setError("La confirmación no coincide."); return; }
     setAbriendo(true); setError(""); setMensaje("");
     try {
-      await eliminarRegistro(tipo, tipo === "estudiante" ? ficha.estudiante.nombre : "ELIMINAR", id);
+      await eliminarRegistro(tipo, tipo === "estudiante" && nombre ? nombre : "ELIMINAR", id);
       setMensaje("Registro eliminado. El historial de la acción se conserva."); setRefrescar(valor => valor + 1);
-      if (tipo === "estudiante") { setFicha(null); setVista("lista"); } else { await abrirFicha(ficha.estudiante.id); }
+      if (tipo === "estudiante") {
+        setFicha(null); setVista("lista");
+        if (listado.estudiantes.length === 1 && filtros.pagina > 1) {
+          setFiltros(prev => ({ ...prev, pagina: prev.pagina - 1 }));
+        }
+      } else if (ficha) await abrirFicha(ficha.estudiante.id);
     } catch (fallo) {
       const aviso = mensajeError(fallo);
-      if (tipo === "estudiante") await abrirFicha(ficha.estudiante.id);
+      if (tipo === "estudiante" && vista === "ficha" && ficha) await abrirFicha(ficha.estudiante.id);
+      else setRefrescar(valor => valor + 1);
       setError(aviso);
     }
     finally { setAbriendo(false); }
@@ -92,9 +138,9 @@ export default function Estudiantes({ perfil, rolVista, onPendientes, abrirId, r
   return <div className="estudiantes-modulo">
     {(error || errorLista) && <p role="alert" className="estudiantes-error">{error || errorLista}</p>}
     {mensaje && <p role="status" className="estudiantes-exito">{mensaje}</p>}
-    {abriendo && <p role="status">Abriendo ficha…</p>}
+    {abriendo && <p role="status">Procesando solicitud…</p>}
     {vista === "nuevo" || vista === "editar" ? <FormularioEstudiante key={vista === "editar" ? `editar-${ficha?.estudiante.id}-${ficha?.estudiante.version}` : "nuevo"} ficha={vista === "editar" ? ficha ?? undefined : undefined} onPendientes={onPendientes} onCancelar={() => setVista(ficha && vista === "editar" ? "ficha" : "lista")} onGuardado={guardado} />
-    : vista === "ficha" && ficha ? <FichaEstudiante onPendientes={onPendientes} onAbrirRemision={onAbrirRemision} perfil={perfil} ficha={ficha} ocupado={abriendo} puedeEliminar={["superadministrador", "desarrollador"].includes(perfil.rol)} onEliminarEstudiante={() => void borrarRegistro("estudiante", ficha.estudiante.id)} onEliminarMatricula={id => void borrarRegistro("matricula", id)} onEditar={() => { setMensaje(""); setVista("editar"); }} onVolver={() => { setVista("lista"); setMensaje(""); }} onActualizar={() => void abrirFicha(ficha.estudiante.id)} />
+    : vista === "ficha" && ficha ? <FichaEstudiante onPendientes={onPendientes} onAbrirRemision={onAbrirRemision} perfil={perfil} ficha={ficha} ocupado={abriendo} puedeEliminar={puedeEliminar} onEliminarEstudiante={() => void borrarRegistro("estudiante", ficha.estudiante.id, ficha.estudiante.nombre)} onEliminarMatricula={id => void borrarRegistro("matricula", id)} onEditar={() => { setMensaje(""); setVista("editar"); }} onVolver={() => { setVista("lista"); setMensaje(""); }} onActualizar={() => void abrirFicha(ficha.estudiante.id)} />
     : <>
       <section className="page-heading"><div><p className="eyebrow">REGISTRO ESCOLAR</p><h1>Estudiantes</h1><p>Consulta las fichas y las matrículas del colegio.</p></div><div className="estudiantes-acciones"><button type="button" className="primary-button" disabled={abriendo} onClick={() => { setError(""); setMensaje(""); setVista("nuevo"); }}>Agregar estudiante</button><button type="button" className="acceso-secundario" disabled={cargando || abriendo} onClick={() => setRefrescar(valor => valor + 1)}>Actualizar</button></div></section>
       <section className="panel estudiantes-panel">
@@ -106,7 +152,51 @@ export default function Estudiantes({ perfil, rolVista, onPendientes, abrirId, r
         </div>
         {cargando ? <p role="status">Consultando estudiantes…</p> : <>
           <p>{listado.total} estudiantes encontrados. Si filtras por año, se muestra la matrícula de ese año; sin filtro, se muestra la más reciente.</p>
-          <div className="estudiantes-tabla-contenedor"><table className="estudiantes-tabla"><thead><tr><th scope="col">Estudiante</th><th scope="col">Documento</th><th scope="col">Matrícula</th><th scope="col">Estado</th><th scope="col">Acción</th></tr></thead><tbody>{listado.estudiantes.map(e => <tr key={e.id}><td><strong>{e.nombre}</strong>{e.eliminando && <span className="estudiantes-insignia">Eliminación pendiente</span>}{e.es_prueba && <span className="estudiantes-insignia">Prueba</span>}</td><td>{e.tipo_documento ? `${e.tipo_documento} · ${e.numero_documento}` : "Sin registrar"}</td><td>{e.anio_lectivo ? `${e.anio_lectivo} · ${nombreGrado(e.grado)}${e.seccion ? ` · ${e.seccion}` : ""}` : "Sin matrícula"}</td><td>{e.estado}</td><td><button type="button" className="acceso-secundario" disabled={abriendo} onClick={() => { setMensaje(""); void abrirFicha(e.id); }}>Ver ficha</button></td></tr>)}</tbody></table></div>
+          <div className="estudiantes-tabla-contenedor">
+            <table className="estudiantes-tabla">
+              <thead><tr><th scope="col">Estudiante</th><th scope="col">Documento</th><th scope="col">Matrícula</th>
+                <th scope="col">Estado</th><th scope="col">Clasificación interna</th><th scope="col">Acciones</th></tr></thead>
+              <tbody>{listado.estudiantes.map(e => {
+                const clasificacion = clasificaciones[e.id];
+                return <tr key={e.id}>
+                  <td><strong>{e.nombre}</strong>{e.eliminando && <span className="estudiantes-insignia">Eliminación pendiente</span>}{e.es_prueba && <span className="estudiantes-insignia">Prueba</span>}</td>
+                  <td>{e.tipo_documento ? `${e.tipo_documento} · ${e.numero_documento}` : "Sin registrar"}</td>
+                  <td>{e.anio_lectivo ? `${e.anio_lectivo} · ${nombreGrado(e.grado)}${e.seccion ? ` · ${e.seccion}` : ""}` : "Sin matrícula"}</td>
+                  <td>{e.estado}</td>
+                  <td>
+                    <span className={clasificacion ? `en-class-label en-class-${clasificacion}` : undefined}>
+                      {clasificacion ? clasificacionesEstudiante[clasificacion] : "Sin clasificación"}
+                    </span>
+                    {editandoClasificacion === e.id ? <div className="estudiantes-acciones">
+                      <label>Clasificación de {e.nombre}
+                        <select value={clasificacionElegida} disabled={abriendo} onChange={event => setClasificacionElegida(event.target.value as Clasificacion | "")}>
+                          <option value="">Sin clasificación</option>
+                          {Object.entries(clasificacionesEstudiante).map(([valor, texto]) => <option key={valor} value={valor}>{texto}</option>)}
+                        </select>
+                      </label>
+                      <button type="button" className="acceso-secundario" disabled={abriendo} onClick={() => void clasificarEstudiante(e)}>Guardar</button>
+                      <button type="button" className="acceso-secundario" disabled={abriendo} onClick={() => setEditandoClasificacion(null)}>Cancelar</button>
+                    </div> : <button type="button" className="acceso-secundario" disabled={abriendo || e.eliminando} onClick={() => {
+                      setClasificacionElegida(clasificacion ?? "");
+                      setEditandoClasificacion(e.id);
+                    }}>{clasificacion ? "Cambiar clasificación" : "Clasificar"}</button>}
+                  </td>
+                  <td>
+                    <div className="estudiantes-acciones">
+                      <button type="button" className="acceso-secundario" disabled={abriendo} onClick={() => { setMensaje(""); void abrirFicha(e.id); }}>Ver ficha</button>
+                      {!e.eliminando && <button type="button" className="acceso-secundario" aria-expanded={estudianteAbierto === e.id}
+                        onClick={() => setEstudianteAbierto(actual => actual === e.id ? null : e.id)}>
+                        {estudianteAbierto === e.id ? "Cerrar recomendación" : "Ver recomendación"}
+                      </button>}
+                      {puedeEliminar && <button type="button" className="acceso-secundario estudiantes-peligro" disabled={abriendo}
+                        onClick={() => void borrarRegistro("estudiante", e.id, e.nombre)}>{e.eliminando ? "Reintentar eliminación" : "Eliminar estudiante"}</button>}
+                    </div>
+                    {!e.eliminando && estudianteAbierto === e.id && <CompromisoPrivado key={e.id} entidad="estudiante" id={e.id} puedeEditar />}
+                  </td>
+                </tr>;
+              })}</tbody>
+            </table>
+          </div>
           {listado.estudiantes.length === 0 && <p>No hay estudiantes para estos filtros. Puedes limpiar los filtros o agregar un registro.</p>}
           <div className="estudiantes-paginacion"><button type="button" className="acceso-secundario" disabled={filtros.pagina <= 1 || abriendo} onClick={() => setFiltros({ ...filtros, pagina: filtros.pagina - 1 })}>Anterior</button><span>Página {filtros.pagina} de {paginas}</span><button type="button" className="acceso-secundario" disabled={filtros.pagina >= paginas || abriendo} onClick={() => setFiltros({ ...filtros, pagina: filtros.pagina + 1 })}>Siguiente</button></div>
         </>}

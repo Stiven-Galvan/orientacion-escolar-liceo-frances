@@ -8,6 +8,7 @@ import type { Perfil, Rol } from "../../types/perfil";
 import { mensajeError } from "../estudiantes/modelos";
 import type { FormEvent } from "react";
 import "./EstudiantesNuevos.css";
+import CompromisoPrivado from "../estudiantes/CompromisoPrivado";
 import BotonesDocumento from "./components/BotonesDocumento";
 import EntrevistasEquipo from "./components/EntrevistasEquipo";
 import FirmasEntrevista from "./components/FirmasEntrevista";
@@ -166,7 +167,8 @@ type Props = { perfil: Perfil; rolVista: Rol; activa: boolean; onAbrirEstudiante
 export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEstudiante, onPendientes }: Props) {
   const vistaDelegada = perfil.rol === "desarrollador" && (rolVista === "orientador" || rolVista === "superadministrador")
     ? rolVista : undefined;
-  const rolAdmision = vistaDelegada ?? perfil.rol;
+  const vistaOperacion = vistaDelegada ?? (perfil.rol === "desarrollador" ? "superadministrador" : undefined);
+  const rolAdmision = vistaOperacion ?? perfil.rol;
   const mostrarClasificacion = rolAdmision === "orientador" || rolAdmision === "superadministrador";
   const puedeDecidir = rolAdmision === "superadministrador";
   const [clasificacion, setClasificacion] = useState<Clasificacion | "">("");
@@ -208,10 +210,10 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
   const actualizar = useCallback(async () => {
     setRevisionEquipo(valor => valor + 1);
     setCargando(true);
-    try { setEntrevistas(await cargarEntrevistas(undefined, mostrarClasificacion, vistaDelegada, perfil.auth_user_id)); }
+    try { setEntrevistas(await cargarEntrevistas(undefined, mostrarClasificacion, vistaOperacion, perfil.auth_user_id)); }
     catch (fallo) { setError(mensajeError(fallo)); }
     finally { setCargando(false); }
-  }, [mostrarClasificacion, vistaDelegada, perfil.auth_user_id]);
+  }, [mostrarClasificacion, vistaOperacion, perfil.auth_user_id]);
   useEffect(() => {
     if (!activa) return;
     let vigente = true;
@@ -219,7 +221,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
     // al recibir la respuesta externa, sin llamar a actualizar al montar.
     async function cargarInicial() {
       try {
-        const guardadas = await cargarEntrevistas(undefined, mostrarClasificacion, vistaDelegada, perfil.auth_user_id);
+        const guardadas = await cargarEntrevistas(undefined, mostrarClasificacion, vistaOperacion, perfil.auth_user_id);
         if (vigente) setEntrevistas(guardadas);
       } catch (fallo) {
         if (vigente) setError(mensajeError(fallo));
@@ -229,7 +231,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
     }
     void cargarInicial();
     return () => { vigente = false; };
-  }, [activa, mostrarClasificacion, vistaDelegada, perfil.auth_user_id]);
+  }, [activa, mostrarClasificacion, vistaOperacion, perfil.auth_user_id]);
   function reemplazar(item: Entrevista) { setEntrevistas(prev => [item, ...prev.filter(e => e.id !== item.id)]); }
   const entrevistaPrevia = entrevistas.find((item) => item.id === previewId) ?? null;
   const datosPrevia = useMemo(
@@ -338,7 +340,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
     };
     operacion.current = true; setOcupado(true); setError(""); setMensaje("");
     try {
-      const item = await guardarEntrevista(borradorId, { ...datos, tarjetaProfesional: datos.tarjetaProfesional?.trim() ?? "" }, registroFirmas, sinAdicionales ? "" : notas.trim(), sinAdicionales ? [] : condiciones, !sinAdicionales && condiciones.length ? fuente : "", sinAdicionales, soporteProfesional, clasificacion || undefined, vistaDelegada);
+      const item = await guardarEntrevista(borradorId, { ...datos, tarjetaProfesional: datos.tarjetaProfesional?.trim() ?? "" }, registroFirmas, sinAdicionales ? "" : notas.trim(), sinAdicionales ? [] : condiciones, !sinAdicionales && condiciones.length ? fuente : "", sinAdicionales, soporteProfesional, clasificacion || undefined, vistaOperacion);
       reemplazar(item); setDetalleId(null); setPreviewId(null); setFirmas(null); setSoporteProfesional(null); setMostrarArchivo(false); setVista("lista");
       setMensaje("Entrevista guardada. Puedes consultar el informe desde el listado.");
     } catch (fallo) { setError(mensajeError(fallo)); }
@@ -350,11 +352,12 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
     setOcupado(true);
     setError("");
     try {
-      const fila = await operarEntrevista("clasificar", item.id, { clasificacion, version: item.version }, vistaDelegada);
+      const fila = await operarEntrevista("clasificar", item.id, { clasificacion, version: item.version }, vistaOperacion);
       const actualizada = convertirEntrevista(fila);
       setEntrevistas(prev => prev.map(entrevista => entrevista.id === item.id ? actualizada : entrevista));
       setEdicionClasificacion(null);
       setMensaje("Clasificación interna guardada.");
+      setRevisionEquipo(valor => valor + 1);
     } catch (fallo) {
       setError(mensajeError(fallo));
       await actualizar();
@@ -363,20 +366,20 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
       setOcupado(false);
     }
   }
-  async function decidir(id: string, estado: "Admitido" | "No admitido") {
+  async function decidir(item: Entrevista, estado: "Admitido" | "No admitido") {
     if (!puedeDecidir || operacion.current) return;
-    const item = entrevistas.find(e => e.id === id);
-    if (!item || item.eliminando || item.archivado || item.estado !== "Pendiente") return;
+    const id = item.id;
+    if (item.eliminando || item.archivado || item.estado !== "Pendiente") return;
     if (!window.confirm(estado === "No admitido" ? `¿No admitir a ${item.datos.nombre}? Se eliminarán su entrevista, firmas, clasificación y soporte. Esta acción no crea ni elimina una ficha de estudiante ya existente.` : `¿Admitir a ${item.datos.nombre}? Su expediente pasará a Estudiantes y saldrá de este listado.`)) return;
     operacion.current = true; setOcupado(true); setError(""); setMensaje("");
     try {
       if (estado === "No admitido") {
-        await rechazarEntrevista(item, vistaDelegada); setEntrevistas(prev => prev.filter(e => e.id !== item.id)); setDetalleId(null); setPreviewId(null); setMensaje("Aspirante no admitido: su entrevista, firmas y soportes se eliminaron."); return;
+        await rechazarEntrevista(item, vistaOperacion); setEntrevistas(prev => prev.filter(e => e.id !== item.id)); setDetalleId(null); setPreviewId(null); setMensaje("Aspirante no admitido: su entrevista, firmas y soportes se eliminaron."); return;
       }
-      let fila = await operarEntrevista("decidir", id, { estado, version: item.version, confirmar_existente: false }, vistaDelegada);
+      let fila = await operarEntrevista("decidir", id, { estado, version: item.version, confirmar_existente: false }, vistaOperacion);
       if (fila.requiere_confirmacion) {
         if (!window.confirm(`Ya existe ${fila.nombre_existente} con ese documento. ¿Vincular la entrevista conservando la ficha y la matrícula existentes?`)) return;
-        fila = await operarEntrevista("decidir", id, { estado, version: item.version, confirmar_existente: true }, vistaDelegada);
+        fila = await operarEntrevista("decidir", id, { estado, version: item.version, confirmar_existente: true }, vistaOperacion);
       }
       setEntrevistas(prev => prev.filter(e => e.id !== item.id)); setDetalleId(null); setPreviewId(null);
       setAdmitidoReciente(String(fila.estudiante_id));
@@ -387,7 +390,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
   async function completarRechazo(item: Entrevista) {
     if (!puedeDecidir || operacion.current) return;
     operacion.current = true; setOcupado(true); setError(""); setMensaje("");
-    try { await rechazarEntrevista(item, vistaDelegada); setEntrevistas(prev => prev.filter(e => e.id !== item.id)); setMensaje("Rechazo completado: entrevista, firmas y soportes eliminados."); }
+    try { await rechazarEntrevista(item, vistaOperacion); setEntrevistas(prev => prev.filter(e => e.id !== item.id)); setMensaje("Rechazo completado: entrevista, firmas y soportes eliminados."); }
     catch (fallo) { await actualizar(); setError(mensajeError(fallo)); }
     finally { operacion.current = false; setOcupado(false); setRevisionEquipo(valor => valor + 1); }
   }
@@ -463,11 +466,12 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
     setMensaje("");
     setError("");
   }
-  function controlClasificacion(item: Entrevista) {
-    const editando = edicionClasificacion === item.id;
+  function controlClasificacion(item: Entrevista, origen = "lista") {
+    const clave = `${origen}-${item.id}`;
+    const editando = edicionClasificacion === clave;
     return <div className="en-class-control">
       {editando ? <>
-        <ClasificarAdmision valor={clasificacion} onChange={setClasificacion} />
+        <ClasificarAdmision valor={clasificacion} onChange={setClasificacion} grupo={clave} />
         <div className="en-actions">
           <button type="button" className="primary-button" disabled={!clasificacion}
             onClick={() => void actualizarClasificacion(item)}>Guardar clasificación</button>
@@ -475,15 +479,19 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
         </div>
       </> : <button type="button" className="en-secondary" onClick={() => {
         setClasificacion(item.clasificacion ?? "");
-        setEdicionClasificacion(item.id);
+        setEdicionClasificacion(clave);
         setError("");
         setMensaje("");
       }}>{item.clasificacion ? "Cambiar clasificación" : "Clasificar por color"}</button>}
     </div>;
   }
 
-  function observacionesDe(item: Entrevista) {
-    return <section id={`observaciones-${item.id}`} className="en-observaciones-inline"
+  function puedeEditarEntrevista(item: Entrevista) {
+    return rolAdmision === "superadministrador" || item.creadoPor === perfil.auth_user_id;
+  }
+
+  function observacionesDe(item: Entrevista, id = `observaciones-${item.id}`) {
+    return <section id={id} className="en-observaciones-inline"
       aria-label={`Observaciones de ${item.datos.nombre}`}>
       <h3>Observaciones adicionales privadas</h3>
       <p className="en-private-note">
@@ -499,7 +507,8 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
           <strong>Fuente:</strong> {item.fuente || "No registrada"}
         </p>
       </div>
-      {item.soporteProfesional && (
+      <CompromisoPrivado key={item.id} entidad="entrevista" id={item.id} puedeEditar={puedeEditarEntrevista(item)} />
+      {item.soporteProfesional && puedeEditarEntrevista(item) && (
         <div className="en-support-box">
           <p className="en-muted">
             <strong>{item.firmas?.adjunto === "tarjeta_profesional" ? "Tarjeta profesional:" : "Soporte profesional:"}</strong>{" "}
@@ -645,7 +654,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
       </div>
       <p className="en-warning">
         Las entrevistas finalizadas, firmas, observaciones y soportes se guardan de forma permanente.
-        Cada orientador puede ver el resumen del equipo y abrir sus propias entrevistas.
+        Las observaciones privadas se consultan desde cada ficha de entrevista del equipo.
         El orientador y el acudiente pueden firmar en pantalla o en el PDF impreso.
       </p>
       {vistaDelegada && <p className="en-warning">
@@ -662,7 +671,14 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
         </p>
       )}
       {admitidoReciente && vista === "lista" && <button type="button" className="primary-button" onClick={() => onAbrirEstudiante(admitidoReciente)}>Ver expediente en Estudiantes</button>}
-      {vista === "lista" && activa && <EntrevistasEquipo revision={revisionEquipo} />}
+      {vista === "lista" && activa && <EntrevistasEquipo revision={revisionEquipo}
+        puedeDecidir={puedeDecidir} puedeBorrar={puedeDecidir}
+        puedeClasificar={item => puedeEditarEntrevista(item) && !item.archivado && (item.estado === "Pendiente" || item.estado === "Sin seguimiento")}
+        clasificar={item => controlClasificacion(item, "equipo")}
+        onDecidir={(item, estado) => void decidir(item, estado)} onBorrar={item => void borrar(item)}
+        onDescargar={descargarPDF} observaciones={observacionesDe}
+        vistaPrevia={item => <VistaPreviaEntrevista datos={datosParaDocumento(item.datos)} firmas={item.firmas} />}
+        onAbrirEstudiante={onAbrirEstudiante} />}
       {cargando && <p role="status">Consultando entrevistas guardadas…</p>}
       {vista === "lista" && entrevistas.some(item => item.estado === "Borrador" || item.eliminando || item.estado === "No admitido") && <section className="panel en-section"><h2>Guardados o eliminaciones pendientes</h2>{entrevistas.filter(item => item.estado === "Borrador" || item.eliminando || item.estado === "No admitido").map(item => <div className="en-archive-row" key={item.id}><div><strong>{item.datos.nombre}</strong><small>{item.borradoMotivo === "rechazo" || item.estado === "No admitido" ? "Rechazo pendiente de terminar" : item.eliminando ? "Eliminación pendiente" : "Borrador guardado sin finalizar"}</small></div><div>{puedeDecidir && (item.borradoMotivo === "rechazo" || item.estado === "No admitido") && <button type="button" className="en-secondary en-danger" onClick={() => void completarRechazo(item)}>Completar rechazo</button>}{!item.eliminando && item.estado === "Borrador" && (item.creadoPor === perfil.auth_user_id || perfil.rol === "desarrollador") && <button type="button" className="en-secondary" onClick={() => void continuarBorrador(item)}>Continuar borrador</button>}{["superadministrador", "desarrollador"].includes(rolAdmision) && <button type="button" className="en-secondary en-danger" onClick={() => void borrar(item)}>{item.eliminando ? "Reintentar eliminación" : "Eliminar borrador"}</button>}</div></div>)}</section>}
       {vista === "lista" && (
@@ -741,8 +757,8 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
                         </td>}
                         {puedeDecidir && <td>
                           <div className="en-actions">
-                            <button type="button" className="en-secondary" onClick={() => void decidir(item.id, "Admitido")}>Admitir</button>
-                            <button type="button" className="en-secondary en-danger" onClick={() => void decidir(item.id, "No admitido")}>No admitir</button>
+                            <button type="button" className="en-secondary" onClick={() => void decidir(item, "Admitido")}>Admitir</button>
+                            <button type="button" className="en-secondary en-danger" onClick={() => void decidir(item, "No admitido")}>No admitir</button>
                           </div>
                         </td>}
                       </tr>
