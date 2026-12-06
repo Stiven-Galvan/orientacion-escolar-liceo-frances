@@ -2,7 +2,7 @@ import { ClasificarAdmision } from "./clasificacion";
 import { escalaAdmision, type Clasificacion } from "./escalaAdmision";
 import "./clasificacion.css";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { cargarEntrevistas, convertirEntrevista, guardarEntrevista, operarEntrevista, obtenerSoporte, eliminarEntrevista, rechazarEntrevista } from "../../lib/entrevistas";
+import { cargarEntrevistas, convertirEntrevista, guardarEntrevista, guardarEntrevistaHermanos, operarEntrevista, obtenerSoporte, eliminarEntrevista, rechazarEntrevista } from "../../lib/entrevistas";
 import type { EntrevistaGuardada as Entrevista, SoporteGuardado } from "../../lib/entrevistas";
 import type { Perfil, Rol } from "../../types/perfil";
 import { mensajeError } from "../estudiantes/modelos";
@@ -11,6 +11,7 @@ import "./EstudiantesNuevos.css";
 import CompromisoPrivado from "../estudiantes/CompromisoPrivado";
 import BotonesDocumento from "./components/BotonesDocumento";
 import EntrevistasEquipo from "./components/EntrevistasEquipo";
+import DatosAspirante from "./components/DatosAspirante";
 import FirmasEntrevista from "./components/FirmasEntrevista";
 import type { Firmas } from "./components/FirmasEntrevista";
 import VistaPreviaEntrevista from "./components/VistaPreviaEntrevista";
@@ -109,21 +110,6 @@ function fechaColombia() {
     timeZone: "America/Bogota",
   }).format(new Date());
 }
-function edadCalculada(nacimiento: string, referencia: string) {
-  if (!nacimiento || !referencia) return "";
-  const [anioNacimiento, mesNacimiento, diaNacimiento] = nacimiento
-    .split("-")
-    .map(Number);
-  const [anioActual, mesActual, diaActual] = referencia.split("-").map(Number);
-  let edad = anioActual - anioNacimiento;
-  if (
-    mesActual < mesNacimiento ||
-    (mesActual === mesNacimiento && diaActual < diaNacimiento)
-  ) {
-    edad--;
-  }
-  return Number.isFinite(edad) && edad >= 0 ? `${edad} años` : "";
-}
 function datosIniciales(orientador: string): DatosEntrevista {
   const fecha = fechaColombia();
   return {
@@ -175,6 +161,10 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
   const [edicionClasificacion, setEdicionClasificacion] = useState<string | null>(null);
   const [vista, setVista] = useState<Vista>("lista");
   const [datos, setDatos] = useState<DatosEntrevista>(() => datosIniciales(perfil.nombre));
+  const [hermano, setHermano] = useState<{
+    id: string; datos: DatosEntrevista; notas: string; condiciones: string[];
+    fuente: string; clasificacion: Clasificacion | "";
+  } | null>(null);
   const [notas, setNotas] = useState("");
   const [condiciones, setCondiciones] = useState<string[]>([]);
   const [fuente, setFuente] = useState(FUENTES[0]);
@@ -243,7 +233,28 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
     setFirmas(null);
     setError("");
   }
+  function cambiarHermano(campo: string, valor: string) {
+    setHermano(prev => prev && { ...prev, datos: { ...prev.datos, [campo]: valor } });
+    setFirmas(null);
+    setError("");
+  }
+  function alternarHermano() {
+    if (hermano && hermano.datos.nombre.trim() &&
+      !window.confirm("¿Quitar los datos del segundo aspirante de esta entrevista?")) return;
+    setHermano(hermano ? null : {
+      id: crypto.randomUUID(), datos: { ...datosIniciales(perfil.nombre), ingreso: datos.ingreso },
+      notas: "", condiciones: [], fuente: FUENTES[0], clasificacion: "",
+    });
+    setFirmas(null);
+    setError("");
+  }
+  function datosDelHermano(): DatosEntrevista | null {
+    if (!hermano) return null;
+    const { acudientes, celular, correo, contextoFamiliar, tarjetaProfesional, orientador, esPrueba, fecha } = datos;
+    return { ...hermano.datos, acudientes, celular, correo, contextoFamiliar, tarjetaProfesional, orientador, esPrueba, fecha };
+  }
   function nuevaEntrevista() {
+    setHermano(null);
     setClasificacion("");
     setAdmitidoReciente(null);
     setBorradorId(crypto.randomUUID());
@@ -294,6 +305,18 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
       setError("Revisa el correo de contacto antes de pasar a firmas.");
       return;
     }
+    if (hermano) {
+      if (hermano.datos.nombre.trim().length < 2) {
+        setError("Completa el nombre del segundo aspirante.");
+        return;
+      }
+      if (datos.tipoDocumento === hermano.datos.tipoDocumento &&
+        datos.documento.trim().toUpperCase() === hermano.datos.documento.trim().toUpperCase()) {
+        setError("Usa un documento diferente para cada aspirante.");
+        return;
+      }
+      setHermano({ ...hermano, datos: { ...hermano.datos, nombre: hermano.datos.nombre.trim(), documento: hermano.datos.documento.trim() } });
+    }
     setDatos((prev) => ({
       ...prev,
       nombre: prev.nombre.trim(),
@@ -316,8 +339,8 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
   }
   async function guardar(sinAdicionales: boolean) {
     if (operacion.current) return;
-    if (mostrarClasificacion && !clasificacion) {
-      setError("Selecciona la clasificación interna antes de terminar.");
+    if (mostrarClasificacion && (!clasificacion || (hermano && !hermano.clasificacion))) {
+      setError("Selecciona la clasificación interna de cada aspirante antes de terminar.");
       return;
     }
     if (!firmas) {
@@ -325,7 +348,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
       setVista("firmas");
       return;
     }
-    if (!sinAdicionales && !notas.trim()) {
+    if (!hermano && !sinAdicionales && !notas.trim()) {
       setError(
         "Escribe las observaciones adicionales o selecciona “No se agregan cosas adicionales”.",
       );
@@ -334,12 +357,37 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
     if (sinAdicionales && (notas.trim() || condiciones.length > 0)) {
       if (!window.confirm("Se descartarán las notas adicionales y las condiciones seleccionadas. ¿Continuar?")) return;
     }
+    if (hermano && ((condiciones.length && !notas.trim()) || (hermano.condiciones.length && !hermano.notas.trim()))) {
+      setError("Escribe el motivo de las condiciones registradas en las observaciones privadas de ese aspirante.");
+      return;
+    }
     const registroFirmas: Firmas = {
       ...firmas,
       adjunto: soporteProfesional ? (adjuntoAnterior ? "soporte_anterior" : "tarjeta_profesional") : undefined,
     };
     operacion.current = true; setOcupado(true); setError(""); setMensaje("");
     try {
+      if (hermano) {
+        const datosSegundo = datosDelHermano();
+        if (!datosSegundo) return;
+        const registros = [
+          { datos, notas, condiciones, fuente, clasificacion },
+          { datos: datosSegundo, notas: hermano.notas, condiciones: hermano.condiciones, fuente: hermano.fuente, clasificacion: hermano.clasificacion },
+        ].map(registro => ({
+          datos: { ...registro.datos, tarjetaProfesional: registro.datos.tarjetaProfesional?.trim() ?? "" },
+          notasPrivadas: registro.notas.trim(),
+          condiciones: registro.condiciones,
+          fuente: registro.condiciones.length ? registro.fuente : "",
+          sinAdicionales: !registro.notas.trim() && !registro.condiciones.length,
+          clasificacion: registro.clasificacion || undefined,
+        }));
+        const guardadas = await guardarEntrevistaHermanos(borradorId, hermano.id, registros, registroFirmas, vistaOperacion);
+        guardadas.forEach(reemplazar);
+        setHermano(null); setDetalleId(null); setPreviewId(null); setFirmas(null); setSoporteProfesional(null);
+        setMostrarArchivo(false); setVista("lista");
+        setMensaje("Entrevista conjunta guardada. Cada aspirante tiene su ficha y su informe.");
+        return;
+      }
       const item = await guardarEntrevista(borradorId, { ...datos, tarjetaProfesional: datos.tarjetaProfesional?.trim() ?? "" }, registroFirmas, sinAdicionales ? "" : notas.trim(), sinAdicionales ? [] : condiciones, !sinAdicionales && condiciones.length ? fuente : "", sinAdicionales, soporteProfesional, clasificacion || undefined, vistaOperacion);
       reemplazar(item); setDetalleId(null); setPreviewId(null); setFirmas(null); setSoporteProfesional(null); setMostrarArchivo(false); setVista("lista");
       setMensaje("Entrevista guardada. Puedes consultar el informe desde el listado.");
@@ -417,6 +465,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
   }
   async function continuarBorrador(item: Entrevista) {
     setClasificacion("");
+    setHermano(null);
     if ((item.creadoPor !== perfil.auth_user_id && perfil.rol !== "desarrollador") || item.eliminando || operacion.current) return;
     operacion.current = true; setOcupado(true); setError(""); setMensaje("");
     try {
@@ -570,6 +619,68 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
           </section>}
         </section>
     );
+  }
+
+  function camposPrivados(notas: string, condiciones: string[], fuente: string, clasificacion: Clasificacion | "",
+    setNotas: (valor: string) => void, cambiarCondicion: (condicion: string, seleccionada: boolean) => void,
+    setFuente: (valor: string) => void, setClasificacion: (valor: Clasificacion) => void, grupo: string) {
+    return <>
+      <label className="en-field">
+        Observaciones adicionales {grupo === "individual" && "*"}
+        <textarea
+          required={grupo === "individual"}
+          rows={8}
+          value={notas}
+          onChange={(event) => {
+            setNotas(event.target.value);
+            setError("");
+          }}
+          placeholder="Escribe los aspectos privados que requieren seguimiento..."
+        />
+      </label>
+      <fieldset className="en-conditions">
+        <legend>Condiciones o antecedentes registrados</legend>
+        <p className="en-muted">
+          Registra antecedentes reportados o documentados. Esta selección
+          no establece un diagnóstico nuevo.
+        </p>
+        <div className="en-checkbox-grid">
+          {CONDICIONES.map((condicion) => (
+            <label key={condicion}>
+              <input
+                type="checkbox"
+                checked={condiciones.includes(condicion)}
+                onChange={(event) =>
+                  cambiarCondicion(condicion, event.target.checked)
+                }
+              />
+              {condicion}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {condiciones.length > 0 && (
+        <div className="en-section">
+          <label className="en-field">
+            Fuente de los antecedentes
+            <select
+              value={fuente}
+              onChange={(event) => {
+                setFuente(event.target.value);
+                setError("");
+              }}
+            >
+              {FUENTES.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      {mostrarClasificacion && <ClasificarAdmision valor={clasificacion} onChange={setClasificacion} grupo={grupo} />}
+    </>;
   }
 
   const conSeguimiento = entrevistas.filter(
@@ -884,102 +995,29 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
             obligatorios.
           </p>
           <div className="en-form-grid">
-            <label>
-              Nombre completo del estudiante *
-              <input
-                required
-                minLength={2}
-                maxLength={180}
-                value={datos.nombre}
-                onChange={(event) => cambiar("nombre", event.target.value)}
-              />
-            </label>
-            <label>
-              Fecha de nacimiento *
-              <input
-                required
-                type="date"
-                min="1900-01-01"
-                max={datos.fecha}
-                value={datos.nacimiento}
-                onChange={(event) => cambiar("nacimiento", event.target.value)}
-              />
-            </label>
-            <label>
-              Edad calculada
-              <input
-                readOnly
-                value={edadCalculada(datos.nacimiento, datos.fecha)}
-              />
-            </label>
+            <fieldset className="en-full en-conditions">
+              <legend>{hermano ? "Primer aspirante" : "Datos del aspirante"}</legend>
+              <DatosAspirante grados={GRADOS} datos={datos} cambiar={cambiar} />
+            </fieldset>
+            {hermano && <fieldset className="en-full en-conditions">
+              <legend>Segundo aspirante</legend>
+              <DatosAspirante grados={GRADOS} datos={hermano.datos} cambiar={cambiarHermano} />
+            </fieldset>}
+            <div className="en-full en-actions">
+              <button type="button" className="en-secondary" onClick={alternarHermano}>
+                {hermano ? "Quitar segundo aspirante" : "+ Agregar hermano"}
+              </button>
+            </div>
+            {hermano && <h3 className="en-full">Datos compartidos del acudiente y de la familia</h3>}
             <label>
               Fecha de entrevista
               <input type="date" readOnly value={datos.fecha} />
-            </label>
-            <label>
-              Tipo de documento *
-              <select
-                value={datos.tipoDocumento}
-                onChange={(event) =>
-                  cambiar("tipoDocumento", event.target.value)
-                }
-              >
-                {["RC", "TI", "CC", "CE", "PPT", "Pasaporte", "Otro"].map(
-                  (tipo) => (
-                    <option key={tipo} value={tipo}>
-                      {tipo}
-                    </option>
-                  ),
-                )}
-              </select>
-            </label>
-            <label>
-              Número de documento *
-              <input
-                required
-                minLength={3}
-                maxLength={30}
-                pattern="[A-Za-z0-9-]{3,30}"
-                title="Entre 3 y 30 letras, números o guiones, sin espacios"
-                value={datos.documento}
-                onChange={(event) => cambiar("documento", event.target.value)}
-              />
-            </label>
-            <label>
-              Grado al que aspira *
-              <select
-                required
-                value={datos.grado}
-                onChange={(event) => cambiar("grado", event.target.value)}
-              >
-                <option value="">Selecciona un grado</option>
-                {GRADOS.map((grado) => (
-                  <option key={grado} value={grado}>
-                    {grado}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Año de ingreso *
-              <input
-                required
-                type="number"
-                min="2020"
-                max="2100"
-                step="1"
-                value={datos.ingreso}
-                onChange={(event) => cambiar("ingreso", event.target.value)}
-              />
-            </label>
-            <label>Grupo de ingreso (opcional)
-              <input maxLength={30} value={datos.grupo} onChange={event => cambiar("grupo", event.target.value.toUpperCase())} placeholder="Ejemplo: A o B" />
             </label>
             <label className="en-full" style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <input type="checkbox" style={{ width: 18, height: 18 }} checked={datos.esPrueba === "true"} onChange={event => cambiar("esPrueba", String(event.target.checked))} />
               Registro ficticio para pruebas
             </label>
-            {CAMPOS_CONTACTO.map((campo) => (
+            {CAMPOS_CONTACTO.filter(campo => !hermano || (campo.clave !== "eps" && campo.clave !== "ips")).map((campo) => (
               <label
                 key={campo.clave}
                 className={campo.completo ? "en-full" : undefined}
@@ -1003,7 +1041,25 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
                 readOnly
               />
             </label>
-            {SECCIONES.map(([campo, titulo]) => (
+            {hermano ? <>
+              <label className="en-full">Contexto familiar
+                <textarea rows={4} value={datos.contextoFamiliar} onChange={event => cambiar("contextoFamiliar", event.target.value)} />
+              </label>
+              {[{ datos, cambiar }, { datos: hermano.datos, cambiar: cambiarHermano }].map((aspirante, indice) =>
+                <fieldset className="en-full en-conditions" key={indice}>
+                  <legend>Información individual de {aspirante.datos.nombre.trim() || (indice === 0 ? "primer aspirante" : "segundo aspirante")}</legend>
+                  <div className="en-form-grid">
+                    {CAMPOS_CONTACTO.filter(campo => campo.clave === "eps" || campo.clave === "ips").map(campo =>
+                      <label key={campo.clave}>{campo.etiqueta}
+                        <input maxLength={180} value={aspirante.datos[campo.clave]} onChange={event => aspirante.cambiar(campo.clave, event.target.value)} />
+                      </label>)}
+                    {SECCIONES.filter(([campo]) => campo !== "contextoFamiliar").map(([campo, titulo]) =>
+                      <label className="en-full" key={campo}>{titulo}
+                        <textarea rows={4} value={aspirante.datos[campo]} onChange={event => aspirante.cambiar(campo, event.target.value)} />
+                      </label>)}
+                  </div>
+                </fieldset>)}
+            </> : SECCIONES.map(([campo, titulo]) => (
               <label className="en-full" key={campo}>
                 {titulo}
                 <textarea
@@ -1030,10 +1086,14 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
       )}
       {vista === "firmas" && (
         <>
-          <VistaPreviaEntrevista datos={datosParaDocumento(datos)} />
+          {[datos, datosDelHermano()].map((aspirante, indice) => aspirante && <section key={indice} className="en-section">
+            {hermano && <h3>{aspirante.nombre}</h3>}
+            <VistaPreviaEntrevista datos={datosParaDocumento(aspirante)} />
+          </section>)}
           <FirmasEntrevista
             nombreOrientador={perfil.nombre}
             inicial={firmas}
+            aspirantes={hermano ? [datos.nombre, hermano.datos.nombre] : undefined}
             tarjetaProfesional={datos.tarjetaProfesional ?? ""}
             onTarjetaProfesional={(valor) => setDatos(prev => ({ ...prev, tarjetaProfesional: valor }))}
             onContinuar={(firmasCapturadas) => {
@@ -1054,7 +1114,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
             <div>
               <h2>Observaciones adicionales privadas</h2>
               <p>
-                {datos.nombre} · Grado {datos.grado}
+                {hermano ? `${datos.nombre} y ${hermano.datos.nombre}` : `${datos.nombre} · Grado ${datos.grado}`}
               </p>
             </div>
           </div>
@@ -1067,72 +1127,32 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
               void guardar(false);
             }}
           >
-            <label className="en-field">
-              Observaciones adicionales *
-              <textarea
-                required
-                rows={8}
-                value={notas}
-                onChange={(event) => {
-                  setNotas(event.target.value);
-                  setError("");
-                }}
-                placeholder="Escribe los aspectos privados que requieren seguimiento..."
-              />
-            </label>
-            <fieldset className="en-conditions">
-              <legend>Condiciones o antecedentes registrados</legend>
-              <p className="en-muted">
-                Registra antecedentes reportados o documentados. Esta selección
-                no establece un diagnóstico nuevo.
-              </p>
-              <div className="en-checkbox-grid">
-                {CONDICIONES.map((condicion) => (
-                  <label key={condicion}>
-                    <input
-                      type="checkbox"
-                      checked={condiciones.includes(condicion)}
-                      onChange={(event) =>
-                        cambiarCondicion(condicion, event.target.checked)
-                      }
-                    />
-                    {condicion}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            {condiciones.length > 0 && (
-              <div className="en-section">
-                <label className="en-field">
-                  Fuente de los antecedentes
-                  <select
-                    value={fuente}
-                    onChange={(event) => {
-                      setFuente(event.target.value);
-                      setError("");
-                    }}
-                  >
-                    {FUENTES.map((item) => (
-                      <option key={item} value={item}>
-                        {item}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            )}
-            {mostrarClasificacion && <ClasificarAdmision valor={clasificacion} onChange={setClasificacion} />}
+            {hermano ? <>
+              <fieldset className="en-conditions"><legend>{datos.nombre}</legend>
+                {camposPrivados(notas, condiciones, fuente, clasificacion, setNotas, cambiarCondicion, setFuente, setClasificacion, "primero")}
+              </fieldset>
+              <fieldset className="en-conditions"><legend>{hermano.datos.nombre}</legend>
+                {camposPrivados(hermano.notas, hermano.condiciones, hermano.fuente, hermano.clasificacion,
+                  valor => setHermano({ ...hermano, notas: valor }),
+                  (condicion, seleccionada) => {
+                    const nuevas = seleccionada ? [...hermano.condiciones, condicion] : hermano.condiciones.filter(item => item !== condicion);
+                    setHermano({ ...hermano, condiciones: nuevas, fuente: nuevas.length ? hermano.fuente : FUENTES[0] });
+                  },
+                  valor => setHermano({ ...hermano, fuente: valor }),
+                  valor => setHermano({ ...hermano, clasificacion: valor }), "segundo")}
+              </fieldset>
+            </> : camposPrivados(notas, condiciones, fuente, clasificacion, setNotas, cambiarCondicion, setFuente, setClasificacion, "individual")}
             <div className="en-actions en-section">
               <button type="submit" className="primary-button">
                 Terminar
               </button>
-              <button
+              {!hermano && <button
                 type="button"
                 className="en-secondary"
                 onClick={() => { void guardar(true); }}
               >
                 No se agregan cosas adicionales
-              </button>
+              </button>}
               <button
                 type="button"
                 className="text-button"

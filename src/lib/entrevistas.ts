@@ -66,6 +66,19 @@ export async function guardarEntrevista(id: string, datos: Record<string,string>
   fila = await operarEntrevista("finalizar", id, { clasificacion }, vista);
   return convertirEntrevista(fila);
 }
+type RegistroHermano = {
+  datos: Record<string, string>; notasPrivadas: string; condiciones: string[];
+  fuente: string; sinAdicionales: boolean; clasificacion?: Clasificacion;
+};
+export async function guardarEntrevistaHermanos(primero: string, segundo: string, registros: RegistroHermano[], firmas: Firmas, vista?: VistaAdmision) {
+  if (!supabase) throw new Error("Falta configurar Supabase");
+  const { data, error } = await supabase.rpc("guardar_entrevista_hermanos", {
+    p_primero: primero, p_segundo: segundo, p_registros: registros, p_firmas: firmas, p_vista: vista ?? null,
+  });
+  if (error) throw error;
+  return (data as Record<string, unknown>[]).map(convertirEntrevista);
+}
+
 export async function obtenerSoporte(archivo: SoporteGuardado) {
   if (!supabase) throw new Error("Falta configurar Supabase");
   const { data, error } = await supabase.storage.from(BUCKET_SOPORTES).download(archivo.ruta);
