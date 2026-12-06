@@ -19,6 +19,7 @@ export type Firmas = {
 type Props = {
   nombreOrientador: string;
   inicial: Firmas | null;
+  aspirantes?: string[];
   tarjetaProfesional: string;
   onTarjetaProfesional: (valor: string) => void;
   onContinuar: (firmas: Firmas) => void;
@@ -125,7 +126,7 @@ function LienzoFirma({ persona, imagenInicial, onChange }: {
   );
 }
 
-export default function FirmasEntrevista({ nombreOrientador, inicial, tarjetaProfesional, onTarjetaProfesional, onContinuar, onVolver }: Props) {
+export default function FirmasEntrevista({ nombreOrientador, inicial, aspirantes, tarjetaProfesional, onTarjetaProfesional, onContinuar, onVolver }: Props) {
   const [orientador, setOrientador] = useState(() => ({
     ...firmaVacia(nombreOrientador),
     imagen: inicial?.orientador.nombre === nombreOrientador ? inicial.orientador.imagen : "",
@@ -178,7 +179,8 @@ export default function FirmasEntrevista({ nombreOrientador, inicial, tarjetaPro
               aceptacion: e.target.checked,
               fecha: e.target.checked ? new Date().toISOString() : "",
             })} />
-            Acepto el contenido de la entrevista de admisión.
+            {aspirantes ? `Acepto el contenido de la entrevista de admisión de ${aspirantes.join(" y ")}.` :
+              "Acepto el contenido de la entrevista de admisión."}
           </label>
           <LienzoFirma persona="padre, madre o acudiente" imagenInicial={inicial?.acudiente?.imagen ?? ""}
             onChange={imagen => setAcudiente(actual => ({ ...actual, imagen }))} />
