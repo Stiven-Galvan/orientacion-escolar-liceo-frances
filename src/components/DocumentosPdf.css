@@ -1,0 +1,22 @@
+.documentos-pdf {
+  margin-block: 18px;
+  padding: 18px;
+  border: 1px solid #dce7df;
+  border-radius: 12px;
+  background: #fff;
+  color: #223e37;
+}
+.documentos-pdf h3 { margin: 0; }
+.documentos-pdf p { margin: 8px 0; }
+.documentos-pdf-cabecera,
+.documentos-pdf-lista li { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.documentos-pdf-carga,
+.documentos-pdf-buscar { display: grid; gap: 6px; font-size: 14px; font-weight: 600; max-width: 100%; }
+.documentos-pdf-carga input,
+.documentos-pdf-buscar input { font: inherit; max-width: 100%; padding: 8px; border: 1px solid #dce7df; border-radius: 7px; }
+.documentos-pdf-carga small,
+.documentos-pdf-lista small { display: block; color: #53695b; font-size: 12px; }
+.documentos-pdf-buscar { margin-block: 14px; max-width: 380px; }
+.documentos-pdf-lista { padding: 0; margin: 12px 0 0; list-style: none; }
+.documentos-pdf-lista li { padding: 10px 0; border-top: 1px solid #e4ece6; overflow-wrap: anywhere; }
+.documentos-pdf [role="alert"] { color: #922f26; }

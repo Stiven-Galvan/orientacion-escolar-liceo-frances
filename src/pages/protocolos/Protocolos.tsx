@@ -1,4 +1,7 @@
 import { useRef, useState } from 'react';
+import DocumentosPdf from '../../components/DocumentosPdf';
+import { BUCKET_PROTOCOLOS } from '../../lib/archivosPdf';
+import type { Perfil, Rol } from '../../types/perfil';
 import { INDICE_PROTOCOLO } from './indiceProtocolo';
 import './Protocolos.css';
 
@@ -13,7 +16,9 @@ function Icono({ tipo }: { tipo: 'pdf' | 'descarga' | 'externo' | 'ojo' }) {
   </svg>;
 }
 
-export default function Protocolos() {
+export default function Protocolos({ perfil, rolVista }: { perfil: Perfil; rolVista: Rol }) {
+  const puedeSubir = ['orientador', 'superadministrador', 'desarrollador'].includes(perfil.rol)
+    && ['orientador', 'superadministrador', 'desarrollador'].includes(rolVista);
   const [busqueda, setBusqueda] = useState('');
   const [seleccion, setSeleccion] = useState(0);
   const [ver, setVer] = useState(false);
@@ -49,6 +54,9 @@ export default function Protocolos() {
         </div>
       </div>
     </article>
+
+    <DocumentosPdf bucket={BUCKET_PROTOCOLOS} carpeta="biblioteca" titulo="Biblioteca de protocolos"
+      descripcion="Consulta los PDF publicados por el equipo de Orientación." puedeSubir={puedeSubir} buscar />
 
     <div className="pr-consulta">
       <aside className="pr-indice" aria-label="Índice del protocolo">

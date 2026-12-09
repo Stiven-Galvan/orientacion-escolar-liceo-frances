@@ -252,7 +252,7 @@ function EspacioTrabajo({ perfil }: { perfil: Perfil }) {
           ) : moduloSeguro === "administracion" ? (
             <Administracion perfil={perfil} onNavegar={m=>navegar(m)}/>
           ) : moduloSeguro === "protocolos" ? (
-            <Protocolos />
+            <Protocolos perfil={perfil} rolVista={rolVista} />
           ) : moduloSeguro === "agenda" ? (
             <Agenda perfil={perfil} rolVista={rolVista} onPendientes={setHayCambios} onAbrirEstudiante={id => navegar("estudiantes", id)} />
           ) : moduloSeguro === "cursos-docentes" ? (

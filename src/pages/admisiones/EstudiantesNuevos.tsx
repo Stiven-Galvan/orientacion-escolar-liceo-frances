@@ -8,6 +8,8 @@ import type { Perfil, Rol } from "../../types/perfil";
 import { mensajeError } from "../estudiantes/modelos";
 import type { FormEvent } from "react";
 import "./EstudiantesNuevos.css";
+import DocumentosPdf from "../../components/DocumentosPdf";
+import { BUCKET_SOPORTES } from "../../lib/archivosPdf";
 import CompromisoPrivado from "../estudiantes/CompromisoPrivado";
 import BotonesDocumento from "./components/BotonesDocumento";
 import EntrevistasEquipo from "./components/EntrevistasEquipo";
@@ -557,6 +559,8 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
         </p>
       </div>
       <CompromisoPrivado key={item.id} entidad="entrevista" id={item.id} puedeEditar={puedeEditarEntrevista(item)} />
+      {puedeEditarEntrevista(item) && !item.eliminando && <DocumentosPdf bucket={BUCKET_SOPORTES} carpeta={item.id}
+        titulo="Soportes PDF" descripcion="Adjunta documentos que lleguen después de la entrevista." puedeSubir />}
       {item.soporteProfesional && puedeEditarEntrevista(item) && (
         <div className="en-support-box">
           <p className="en-muted">
@@ -917,6 +921,8 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
                           void descargarPDF(item);
                         }}
                       />
+                      <button type="button" className="en-secondary" aria-expanded={detalleId === item.id}
+                        onClick={() => abrirObservaciones(item.id)}>{detalleId === item.id ? "Ocultar observaciones" : "Ver observaciones y soportes"}</button>
                       <button
                         type="button"
                         className="en-archive-button"
@@ -926,6 +932,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
                       </button>
                     </div>
                   </div>
+                  {detalleId === item.id && observacionesDe(item)}
                   {previewId === item.id && vistaPreviaAbierta()}
                   </Fragment>
                 ))
@@ -965,6 +972,8 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
                         void descargarPDF(item);
                       }}
                     />
+                    <button type="button" className="en-secondary" aria-expanded={detalleId === item.id}
+                      onClick={() => abrirObservaciones(item.id)}>{detalleId === item.id ? "Ocultar observaciones" : "Ver observaciones y soportes"}</button>
                     <button
                       type="button"
                       className="en-archive-button"
@@ -974,7 +983,8 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
                     </button>
                   </div>
                 </div>
-                {previewId === item.id && vistaPreviaAbierta()}
+                {detalleId === item.id && observacionesDe(item)}
+                  {previewId === item.id && vistaPreviaAbierta()}
                 </Fragment>
               ))
             )}
