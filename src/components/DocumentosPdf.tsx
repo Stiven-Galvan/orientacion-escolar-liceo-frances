@@ -1,0 +1,91 @@
+import { useEffect, useState, type ChangeEvent } from "react";
+import { descargarPdfGuardado, listarPdf, subirPdf } from "../lib/archivosPdf";
+import { mensajeError } from "../pages/estudiantes/modelos";
+import "./DocumentosPdf.css";
+
+const fechaColombia = new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeZone: "America/Bogota" });
+const normalizar = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+export default function DocumentosPdf({ bucket, carpeta, titulo, descripcion, puedeSubir, buscar = false }: {
+  bucket: string;
+  carpeta: string;
+  titulo: string;
+  descripcion?: string;
+  puedeSubir: boolean;
+  buscar?: boolean;
+}) {
+  const [documentos, setDocumentos] = useState<Awaited<ReturnType<typeof listarPdf>>>();
+  const [revisar, setRevisar] = useState(0);
+  const [busqueda, setBusqueda] = useState("");
+  const [cargando, setCargando] = useState(false);
+  const [descarga, setDescarga] = useState<string>();
+  const [errorLista, setErrorLista] = useState("");
+  const [avisos, setAvisos] = useState<string[]>([]);
+  const [mensaje, setMensaje] = useState("");
+
+  useEffect(() => {
+    let vigente = true;
+    void listarPdf(bucket, carpeta).then(filas => {
+      if (vigente) { setDocumentos(filas); setErrorLista(""); }
+    }).catch(error => { if (vigente) setErrorLista(mensajeError(error)); });
+    return () => { vigente = false; };
+  }, [bucket, carpeta, revisar]);
+
+  async function adjuntar(evento: ChangeEvent<HTMLInputElement>) {
+    const archivos = Array.from(evento.target.files ?? []);
+    evento.target.value = "";
+    if (!puedeSubir || !archivos.length || cargando) return;
+    setCargando(true);
+    setAvisos([]);
+    setMensaje("");
+    let guardados = 0;
+    const fallos: string[] = [];
+    for (const archivo of archivos) {
+      try { await subirPdf(bucket, carpeta, archivo); guardados += 1; }
+      catch (error) { fallos.push(`${archivo.name} · ${mensajeError(error)}`); }
+    }
+    setAvisos(fallos);
+    if (guardados) {
+      setMensaje(guardados === 1 ? "Se guardó 1 PDF." : `Se guardaron ${guardados} PDF.`);
+      setRevisar(valor => valor + 1);
+    }
+    setCargando(false);
+  }
+
+  async function descargar(objeto: string, nombre: string) {
+    if (descarga) return;
+    setDescarga(objeto);
+    try { await descargarPdfGuardado(bucket, objeto, nombre); }
+    catch (error) { setAvisos([mensajeError(error)]); }
+    finally { setDescarga(undefined); }
+  }
+
+  const visibles = documentos?.filter(item => normalizar(item.nombre).includes(normalizar(busqueda.trim())));
+  return <section className="documentos-pdf">
+    <header className="documentos-pdf-cabecera">
+      <div><h3>{titulo}</h3>{descripcion && <p>{descripcion}</p>}</div>
+      {puedeSubir && <label className="documentos-pdf-carga">
+        Seleccionar PDF{buscar ? " para publicar" : ""}
+        <input type="file" multiple accept="application/pdf,.pdf" disabled={cargando} onChange={evento => void adjuntar(evento)} />
+        <small>Hasta 20 MB por archivo{buscar ? " · Visible para el equipo escolar" : ""}</small>
+      </label>}
+    </header>
+    {buscar && <label className="documentos-pdf-buscar">Buscar protocolos
+      <input type="search" value={busqueda} onChange={evento => setBusqueda(evento.target.value)} placeholder="Nombre del documento" />
+    </label>}
+    {cargando && <p role="status">Subiendo PDF…</p>}
+    {mensaje && <p role="status">{mensaje}</p>}
+    {avisos.length > 0 && <ul role="alert">{avisos.map((aviso, indice) => <li key={indice}>{aviso}</li>)}</ul>}
+    {errorLista && <p role="alert">{errorLista} <button type="button" className="acceso-secundario"
+      onClick={() => { setErrorLista(""); setRevisar(valor => valor + 1); }}>Reintentar</button></p>}
+    {!documentos && !errorLista && <p role="status">Consultando archivos…</p>}
+    {visibles?.length === 0 && <p>{busqueda.trim() ? "No hay PDF con ese nombre." : "Aún no hay PDF adjuntos."}</p>}
+    {visibles && visibles.length > 0 && <ul className="documentos-pdf-lista">
+      {visibles.map(item => <li key={item.objeto}>
+        <div><strong>{item.nombre}</strong>{item.fecha && <small>{fechaColombia.format(new Date(item.fecha))}</small>}</div>
+        <button type="button" className="acceso-secundario" disabled={Boolean(descarga)} onClick={() => void descargar(item.objeto,item.nombre)}
+          aria-label={`Descargar ${item.nombre}`}>{descarga === item.objeto ? "Descargando…" : "Descargar PDF"}</button>
+      </li>)}
+    </ul>}
+  </section>;
+}

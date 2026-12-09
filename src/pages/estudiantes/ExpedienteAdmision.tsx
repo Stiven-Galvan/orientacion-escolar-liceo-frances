@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import DocumentosPdf from "../../components/DocumentosPdf";
+import { BUCKET_SOPORTES } from "../../lib/archivosPdf";
 import { cargarEntrevistas, eliminarEntrevista, obtenerSoporte } from "../../lib/entrevistas";
 import type { EntrevistaGuardada, SoporteGuardado } from "../../lib/entrevistas";
 import CompromisoPrivado from "./CompromisoPrivado";
@@ -51,6 +53,7 @@ export default function ExpedienteAdmision({ estudianteId, puedeEliminar }: { es
       <h3>Entrevista del {item.datos.fecha} · Ingreso {item.datos.ingreso}</h3>
       {item.eliminando ? <p className="estudiantes-error">Hay una eliminación pendiente. Un superadministrador o el desarrollador puede terminar el borrado del expediente.</p> : <>
         <div className="estudiantes-acciones"><button type="button" className="acceso-secundario" onClick={() => setPreview(preview === item.id ? null : item.id)}>{preview === item.id ? "Cerrar vista previa" : "Ver entrevista y firmas"}</button><button type="button" className="acceso-secundario" onClick={() => void pdf(item)}>Descargar PDF</button>{item.soporteProfesional && <button type="button" className="acceso-secundario" onClick={() => void soporte(item.soporteProfesional!)}>{item.firmas?.adjunto === "tarjeta_profesional" ? "Descargar tarjeta profesional" : "Descargar soporte"} · {item.soporteProfesional.name}</button>}</div>
+        <DocumentosPdf bucket={BUCKET_SOPORTES} carpeta={item.id} titulo="Soportes PDF" puedeSubir />
         {preview === item.id && <VistaPreviaEntrevista datos={datosDocumento(item)} firmas={item.firmas} />}
         <details className="estudiantes-observaciones-privadas"><summary>Observaciones adicionales privadas y antecedentes</summary><p style={{ whiteSpace: "pre-wrap" }}>{item.notasPrivadas || "Sin observaciones adicionales"}</p><p><strong>Condiciones registradas:</strong> {item.condiciones.length ? item.condiciones.join(" · ") : "Sin condiciones registradas"}</p>{item.fuente && <p><strong>Fuente:</strong> {item.fuente}</p>}<CompromisoPrivado entidad="entrevista" id={item.id} puedeEditar /></details>
       </>}

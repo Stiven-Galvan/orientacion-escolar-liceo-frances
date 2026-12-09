@@ -1,8 +1,9 @@
+import { BUCKET_SOPORTES, retirarSoportesPosteriores } from "./archivosPdf";
 import { supabase } from "./supabase";
 import type { Firmas } from "../pages/admisiones/components/FirmasEntrevista";
 import type { Clasificacion } from "../pages/admisiones/escalaAdmision";
 type VistaAdmision = "orientador" | "superadministrador";
-export const BUCKET_SOPORTES = "admisiones-soportes";
+export { BUCKET_SOPORTES };
 export type SoporteGuardado = { name: string; type: string; size: number; ruta: string };
 export type EntrevistaGuardada = {
   id: string; datos: Record<string,string>; notasPrivadas: string; condiciones: string[]; fuente: string;
@@ -89,6 +90,7 @@ export async function eliminarEntrevista(item: EntrevistaGuardada, confirmacion:
   if (!supabase) throw new Error("Falta configurar Supabase");
   const paso = await operarEntrevista<{ ruta?: string | null; eliminado?: boolean }>("preparar_borrado", item.id, { confirmacion });
   if (paso.eliminado) return;
+  await retirarSoportesPosteriores(item.id);
   if (paso.ruta) {
     const { error } = await supabase.storage.from(BUCKET_SOPORTES).remove([paso.ruta]);
     if (error) {
@@ -103,6 +105,7 @@ export async function rechazarEntrevista(item: EntrevistaGuardada, vista?: Vista
   if (!supabase) throw new Error("Falta configurar Supabase");
   const paso = await operarEntrevista<{ ruta?: string | null; eliminado?: boolean }>("rechazar_preparar", item.id, { version: item.version }, vista);
   if (paso.eliminado) return;
+  await retirarSoportesPosteriores(item.id);
   if (paso.ruta) {
     const { error } = await supabase.storage.from(BUCKET_SOPORTES).remove([paso.ruta]);
     if (error) {
