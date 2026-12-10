@@ -8,6 +8,25 @@ export const LIMITE_PDF_MB = 50;
 const BLOQUE_TUS = 6 * 1024 * 1024;
 const TAMANO_PAGINA = 100;
 
+export const gruposProtocolos = {
+  c: "Coordinación",
+  d: "Profesores",
+  o: "Orientadores",
+} as const;
+export type GrupoProtocolo = keyof typeof gruposProtocolos;
+const CODIGO_AUDIENCIA = /^(?:todos|c|d|o|cd|co|do|cdo)$/;
+const PREFIJO_AUDIENCIA = /^aud\.(todos|c|d|o|cd|co|do|cdo)\./;
+
+function datosProtocolo(nombre: string) {
+  const audiencia = PREFIJO_AUDIENCIA.exec(nombre);
+  const codigo = audiencia?.[1] ?? "todos";
+  const grupos = Object.entries(gruposProtocolos).filter(([grupo]) => codigo.includes(grupo));
+  return {
+    nombre: audiencia ? nombre.slice(audiencia[0].length) : nombre,
+    visibilidad: codigo === "todos" || codigo === "cdo" ? "Todos" : grupos.map(([, etiqueta]) => etiqueta).join(", "),
+  };
+}
+
 function almacenamiento(bucket: string) {
   if (!supabase) throw new Error("Falta configurar Supabase");
   return supabase.storage.from(bucket);
@@ -15,7 +34,7 @@ function almacenamiento(bucket: string) {
 
 export async function listarPdf(bucket: string, carpeta: string) {
   const cliente = almacenamiento(bucket);
-  const documentos: { objeto: string; nombre: string; fecha: string | null }[] = [];
+  const documentos: { objeto: string; nombre: string; fecha: string | null; visibilidad?: string }[] = [];
   for (let offset = 0; ; offset += TAMANO_PAGINA) {
     const { data, error } = await cliente.list(carpeta, {
       offset, limit: TAMANO_PAGINA, sortBy: { column: "created_at", order: "desc" },
@@ -24,9 +43,12 @@ export async function listarPdf(bucket: string, carpeta: string) {
     for (const item of data) {
       if (item.id && item.name.includes("--") && item.name.endsWith(".pdf") &&
         (bucket !== BUCKET_SOPORTES || item.name.startsWith(PREFIJO_SOPORTE))) {
+        const nombre = item.name.slice(item.name.indexOf("--") + 2);
+        const protocolo = bucket === BUCKET_PROTOCOLOS ? datosProtocolo(nombre) : undefined;
         documentos.push({
           objeto: `${carpeta}/${item.name}`,
-          nombre: item.name.slice(item.name.indexOf("--") + 2).replaceAll("_", " "),
+          nombre: (protocolo?.nombre ?? nombre).replaceAll("_", " "),
+          visibilidad: protocolo?.visibilidad,
           fecha: item.updated_at ?? item.created_at,
         });
       }
@@ -36,7 +58,7 @@ export async function listarPdf(bucket: string, carpeta: string) {
 }
 
 export async function subirPdf(bucket: string, carpeta: string, archivo: File, reemplazo?: string,
-  onProgreso?: (porcentaje: number) => void) {
+  onProgreso?: (porcentaje: number) => void, audiencia?: string) {
   if (!/\.pdf$/i.test(archivo.name) || archivo.size === 0 || archivo.size > LIMITE_PDF_MB * 1024 * 1024) {
     throw new Error(`Selecciona un PDF de hasta ${LIMITE_PDF_MB} MB.`);
   }
@@ -45,7 +67,11 @@ export async function subirPdf(bucket: string, carpeta: string, archivo: File, r
   const nombre = archivo.name.slice(0, -4).normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-zA-Z0-9-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 120) || "Documento";
   const prefijo = bucket === BUCKET_SOPORTES ? PREFIJO_SOPORTE : "";
-  const ruta = reemplazo ?? `${carpeta}/${prefijo}${crypto.randomUUID()}--${nombre}.pdf`;
+  if (bucket === BUCKET_PROTOCOLOS && !reemplazo && (!audiencia || !CODIGO_AUDIENCIA.test(audiencia))) {
+    throw new Error("Selecciona quién puede ver el protocolo.");
+  }
+  const visibilidad = bucket === BUCKET_PROTOCOLOS ? `aud.${audiencia}.` : "";
+  const ruta = reemplazo ?? `${carpeta}/${prefijo}${crypto.randomUUID()}--${visibilidad}${nombre}.pdf`;
   if (archivo.size > BLOQUE_TUS) {
     await subirPorPartes(bucket, ruta, archivo, Boolean(reemplazo), onProgreso);
     return;
