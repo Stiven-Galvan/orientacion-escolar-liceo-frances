@@ -1,5 +1,5 @@
 import { useEffect, useState, type ChangeEvent } from "react";
-import { descargarPdfGuardado, LIMITE_PDF_MB, listarPdf, subirPdf } from "../lib/archivosPdf";
+import { descargarPdfGuardado, eliminarPdfPropio, LIMITE_PDF_MB, listarPdf, permisosDocumentosPdf, subirPdf } from "../lib/archivosPdf";
 import { mensajeError } from "../pages/estudiantes/modelos";
 import EscanearDocumentoPdf from "./EscanearDocumentoPdf";
 import "./DocumentosPdf.css";
@@ -17,6 +17,8 @@ export default function DocumentosPdf({ bucket, carpeta, titulo, descripcion, pu
   escanear?: boolean;
 }) {
   const [documentos, setDocumentos] = useState<Awaited<ReturnType<typeof listarPdf>>>();
+  const [permisos, setPermisos] = useState<Awaited<ReturnType<typeof permisosDocumentosPdf>>>();
+  const [borrando, setBorrando] = useState<string>();
   const [revisar, setRevisar] = useState(0);
   const [busqueda, setBusqueda] = useState("");
   const [cargando, setCargando] = useState(false);
@@ -41,7 +43,7 @@ export default function DocumentosPdf({ bucket, carpeta, titulo, descripcion, pu
   }
 
   async function guardar(archivos: File[], reemplazo?: string) {
-    if (!puedeSubir || !archivos.length || cargando) return false;
+    if (!puedeSubir || !archivos.length || cargando || borrando) return false;
     setCargando(true);
     setAvisos([]);
     setMensaje("");
@@ -69,17 +71,45 @@ export default function DocumentosPdf({ bucket, carpeta, titulo, descripcion, pu
     finally { setDescarga(undefined); }
   }
 
+  useEffect(() => {
+    if (!puedeSubir) return;
+    let vigente = true;
+    void permisosDocumentosPdf(bucket, carpeta).then(resultado => {
+      if (vigente) setPermisos(resultado);
+    }).catch(error => {
+      if (vigente) setAvisos([mensajeError(error)]);
+    });
+    return () => { vigente = false; };
+  }, [bucket, carpeta, revisar, puedeSubir]);
+
+  async function eliminar(objeto: string, nombre: string) {
+    if (cargando || borrando || !permisos?.propios.includes(objeto)) return;
+    if (!window.confirm(`¿Eliminar definitivamente el PDF «${nombre}»?`)) return;
+    setBorrando(objeto);
+    setMensaje("");
+    setAvisos([]);
+    try {
+      await eliminarPdfPropio(bucket, objeto);
+      setDocumentos(prev => prev?.filter(item => item.objeto !== objeto));
+      setMensaje("PDF eliminado.");
+    } catch (error) { setAvisos([mensajeError(error)]); }
+    finally {
+      setBorrando(undefined);
+      setRevisar(valor => valor + 1);
+    }
+  }
+
   const visibles = documentos?.filter(item => normalizar(item.nombre).includes(normalizar(busqueda.trim())));
   return <section className="documentos-pdf">
     <header className="documentos-pdf-cabecera">
       <div><h3>{titulo}</h3>{descripcion && <p>{descripcion}</p>}</div>
       {puedeSubir && <label className="documentos-pdf-carga">
         Seleccionar PDF{buscar ? " para publicar" : ""}
-        <input type="file" multiple accept="application/pdf,.pdf" disabled={cargando} onChange={evento => void adjuntar(evento)} />
+        <input type="file" multiple accept="application/pdf,.pdf" disabled={cargando || Boolean(borrando)} onChange={evento => void adjuntar(evento)} />
         <small>Hasta {LIMITE_PDF_MB} MB por archivo{buscar ? " · Visible para el equipo escolar" : ""}</small>
       </label>}
     </header>
-    {puedeSubir && escanear && <EscanearDocumentoPdf ocupado={cargando} onPdf={archivo => guardar([archivo])} />}
+    {puedeSubir && escanear && <EscanearDocumentoPdf ocupado={cargando || Boolean(borrando)} onPdf={archivo => guardar([archivo])} />}
     {buscar && <label className="documentos-pdf-buscar">Buscar protocolos
       <input type="search" value={busqueda} onChange={evento => setBusqueda(evento.target.value)} placeholder="Nombre del documento" />
     </label>}
@@ -94,8 +124,8 @@ export default function DocumentosPdf({ bucket, carpeta, titulo, descripcion, pu
       {visibles.map(item => <li key={item.objeto}>
         <div><strong>{item.nombre}</strong>{item.fecha && <small>{fechaColombia.format(new Date(item.fecha))}</small>}</div>
         <div className="documentos-pdf-acciones">
-        {puedeSubir && escanear && <label className="documentos-pdf-carga">Reemplazar PDF
-          <input type="file" accept="application/pdf,.pdf" disabled={cargando} aria-label={`Reemplazar ${item.nombre}`}
+        {puedeSubir && escanear && permisos && (!permisos.solo_propios || permisos.propios.includes(item.objeto)) && <label className="documentos-pdf-carga">Reemplazar PDF
+          <input type="file" accept="application/pdf,.pdf" disabled={cargando || Boolean(borrando)} aria-label={`Reemplazar ${item.nombre}`}
             onChange={evento => {
               const archivo = evento.target.files?.[0];
               evento.target.value = "";
@@ -106,6 +136,11 @@ export default function DocumentosPdf({ bucket, carpeta, titulo, descripcion, pu
         </label>}
         <button type="button" className="acceso-secundario" disabled={Boolean(descarga)} onClick={() => void descargar(item.objeto,item.nombre)}
           aria-label={`Descargar ${item.nombre}`}>{descarga === item.objeto ? "Descargando…" : "Descargar PDF"}</button>
+        {puedeSubir && permisos?.propios.includes(item.objeto) && <button type="button"
+          className="acceso-secundario documentos-pdf-eliminar" disabled={cargando || Boolean(borrando)}
+          aria-label={`Eliminar ${item.nombre}`} onClick={() => void eliminar(item.objeto, item.nombre)}>
+          {borrando === item.objeto ? "Eliminando…" : "Eliminar PDF"}
+        </button>}
         </div>
       </li>)}
     </ul>}

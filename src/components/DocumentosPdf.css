@@ -24,3 +24,4 @@
 .documentos-pdf-escaner summary { cursor: pointer; font-weight: 600; }
 .documentos-pdf-escaner li { margin-bottom: 6px; }
 .documentos-pdf-acciones { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.documentos-pdf-eliminar { color: #922f26; border-color: #e3beb7; }

@@ -95,6 +95,21 @@ export async function descargarPdfGuardado(bucket: string, objeto: string, nombr
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+export async function permisosDocumentosPdf(bucket: string, carpeta: string) {
+  if (!supabase) throw new Error("Falta configurar Supabase");
+  const { data, error } = await supabase.rpc("permisos_documentos_pdf", { p_bucket: bucket, p_carpeta: carpeta });
+  if (error) throw error;
+  return data as { solo_propios: boolean; propios: string[] };
+}
+
+export async function eliminarPdfPropio(bucket: string, objeto: string) {
+  const { data, error } = await almacenamiento(bucket).remove([objeto]);
+  if (error) throw error;
+  if (!data.some(item => item.name === objeto)) {
+    throw new Error("El archivo ya no está disponible o tu cuenta no puede eliminarlo.");
+  }
+}
+
 export async function retirarSoportesPosteriores(entrevistaId: string) {
   return retirarDocumentos(BUCKET_SOPORTES, entrevistaId);
 }
