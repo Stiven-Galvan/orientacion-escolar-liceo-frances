@@ -1,3 +1,6 @@
+import { Icono } from './Icono';
+import TarjetaProtocolo from './TarjetaProtocolo';
+import ProtocoloArchivado from './ProtocoloArchivado';
 import { useRef, useState } from 'react';
 import DocumentosPdf from '../../components/DocumentosPdf';
 import { BUCKET_PROTOCOLOS } from '../../lib/archivosPdf';
@@ -9,12 +12,6 @@ const base = import.meta.env.BASE_URL;
 export const PDF_PROTOCOLO = `${base}protocolos/estrategias-docentes-aula-2026.pdf`;
 const titulo = 'Estrategias docentes para el manejo de situaciones recurrentes en el aula';
 const normalizar = (texto: string) => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-
-function Icono({ tipo }: { tipo: 'pdf' | 'descarga' | 'externo' | 'ojo' }) {
-  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    {tipo === 'pdf' ? <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></> : tipo === 'descarga' ? <><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></> : tipo === 'externo' ? <><path d="M14 3h7v7m0-7L10 14M10 3H4v17h17v-6"/></> : <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></>}
-  </svg>;
-}
 
 export default function Protocolos({ perfil, rolVista }: { perfil: Perfil; rolVista: Rol }) {
   const puedeSubir = ['orientador', 'superadministrador', 'desarrollador'].includes(perfil.rol)
@@ -40,23 +37,23 @@ export default function Protocolos({ perfil, rolVista }: { perfil: Perfil; rolVi
       <span className="pr-disponible"><span aria-hidden="true"/>Disponible para todo el equipo docente</span>
     </header>
 
-    <article className="pr-documento">
-      <div className="pr-portada"><img src={`${base}protocolos/portada-estrategias-docentes.jpg`} alt="Portada del protocolo institucional de estrategias docentes" width="390" height="550"/></div>
-      <div className="pr-presentacion">
-        <div className="pr-etiquetas"><span><Icono tipo="pdf"/>GUÍA INSTITUCIONAL</span><span>2026</span></div>
-        <h2>{titulo}</h2>
-        <p>Consulta las estrategias de actuación docente y los criterios para solicitar acompañamiento de Orientación Escolar.</p>
-        <dl className="pr-datos"><div><dt>Extensión</dt><dd>19 páginas</dd></div><div><dt>Contenido</dt><dd>15 criterios de actuación</dd></div><div><dt>Formato</dt><dd>PDF · 3,6 MB</dd></div></dl>
-        <div className="pr-acciones">
+    <DocumentosPdf bucket={BUCKET_PROTOCOLOS} carpeta="biblioteca" titulo="Biblioteca de protocolos"
+      descripcion="Consulta los PDF publicados por el equipo de Orientación." puedeSubir={puedeSubir} buscar
+      renderArchivo={(archivo, acciones) => <ProtocoloArchivado archivo={archivo} acciones={acciones} />} />
+
+    <TarjetaProtocolo titulo={titulo} portada={`${base}protocolos/portada-estrategias-docentes.jpg`}
+      etiqueta="GUÍA INSTITUCIONAL" distintivo="2026"
+      descripcion="Consulta las estrategias de actuación docente y los criterios para solicitar acompañamiento de Orientación Escolar."
+      datos={[
+        { etiqueta: 'Extensión', valor: '19 páginas' },
+        { etiqueta: 'Contenido', valor: '15 criterios de actuación' },
+        { etiqueta: 'Formato', valor: 'PDF · 3,6 MB' },
+      ]}
+      acciones={<>
           <button type="button" className="pr-boton pr-principal" onClick={() => abrir()} aria-controls="pr-lector"><Icono tipo="ojo"/>{ver ? 'Ir a la lectura' : 'Leer protocolo'}</button>
           <a className="pr-boton pr-descarga" href={PDF_PROTOCOLO} download="Protocolo_Estrategias_Docentes_Aula_2026.pdf"><Icono tipo="descarga"/>Descargar PDF</a>
           <a className="pr-enlace" href={PDF_PROTOCOLO} target="_blank" rel="noopener noreferrer"><Icono tipo="externo"/>Abrir en otra pestaña</a>
-        </div>
-      </div>
-    </article>
-
-    <DocumentosPdf bucket={BUCKET_PROTOCOLOS} carpeta="biblioteca" titulo="Biblioteca de protocolos"
-      descripcion="Consulta los PDF publicados por el equipo de Orientación." puedeSubir={puedeSubir} buscar />
+      </>} />
 
     <div className="pr-consulta">
       <aside className="pr-indice" aria-label="Índice del protocolo">

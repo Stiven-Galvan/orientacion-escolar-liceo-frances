@@ -32,9 +32,23 @@ function almacenamiento(bucket: string) {
   return supabase.storage.from(bucket);
 }
 
+export type DocumentoPdf = {
+  objeto: string;
+  nombre: string;
+  fecha: string | null;
+  visibilidad?: string;
+  tamano?: number;
+};
+
+export async function urlProtocolo(objeto: string) {
+  const { data, error } = await almacenamiento(BUCKET_PROTOCOLOS).createSignedUrl(objeto, 900);
+  if (error) throw error;
+  return data.signedUrl;
+}
+
 export async function listarPdf(bucket: string, carpeta: string) {
   const cliente = almacenamiento(bucket);
-  const documentos: { objeto: string; nombre: string; fecha: string | null; visibilidad?: string }[] = [];
+  const documentos: DocumentoPdf[] = [];
   for (let offset = 0; ; offset += TAMANO_PAGINA) {
     const { data, error } = await cliente.list(carpeta, {
       offset, limit: TAMANO_PAGINA, sortBy: { column: "created_at", order: "desc" },
@@ -50,6 +64,7 @@ export async function listarPdf(bucket: string, carpeta: string) {
           nombre: (protocolo?.nombre ?? nombre).replaceAll("_", " "),
           visibilidad: protocolo?.visibilidad,
           fecha: item.updated_at ?? item.created_at,
+          tamano: typeof item.metadata?.size === "number" ? item.metadata.size : undefined,
         });
       }
     }

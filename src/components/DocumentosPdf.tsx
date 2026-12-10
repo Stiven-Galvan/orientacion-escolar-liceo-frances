@@ -1,6 +1,6 @@
-import { useEffect, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useState, type ChangeEvent, type ReactNode } from "react";
 import { BUCKET_PROTOCOLOS, descargarPdfGuardado, gruposProtocolos, eliminarPdfPropio, LIMITE_PDF_MB, listarPdf, permisosDocumentosPdf, subirPdf } from "../lib/archivosPdf";
-import type { GrupoProtocolo } from "../lib/archivosPdf";
+import type { DocumentoPdf, GrupoProtocolo } from "../lib/archivosPdf";
 import { mensajeError } from "../pages/estudiantes/modelos";
 import EscanearDocumentoPdf from "./EscanearDocumentoPdf";
 import "./DocumentosPdf.css";
@@ -8,7 +8,7 @@ import "./DocumentosPdf.css";
 const fechaColombia = new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeZone: "America/Bogota" });
 const normalizar = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-export default function DocumentosPdf({ bucket, carpeta, titulo, descripcion, puedeSubir, buscar = false, escanear = false }: {
+export default function DocumentosPdf({ bucket, carpeta, titulo, descripcion, puedeSubir, buscar = false, escanear = false, renderArchivo }: {
   bucket: string;
   carpeta: string;
   titulo: string;
@@ -16,6 +16,7 @@ export default function DocumentosPdf({ bucket, carpeta, titulo, descripcion, pu
   puedeSubir: boolean;
   buscar?: boolean;
   escanear?: boolean;
+  renderArchivo?: (archivo: DocumentoPdf, acciones: ReactNode) => ReactNode;
 }) {
   const [documentos, setDocumentos] = useState<Awaited<ReturnType<typeof listarPdf>>>();
   const [permisos, setPermisos] = useState<Awaited<ReturnType<typeof permisosDocumentosPdf>>>();
@@ -28,6 +29,9 @@ export default function DocumentosPdf({ bucket, carpeta, titulo, descripcion, pu
   const [errorLista, setErrorLista] = useState("");
   const [avisos, setAvisos] = useState<string[]>([]);
   const [mensaje, setMensaje] = useState("");
+  const [formularioAbierto, setFormularioAbierto] = useState(false);
+  const [seleccionados, setSeleccionados] = useState<File[]>([]);
+  const formularioId = useId();
   const [audiencia, setAudiencia] = useState<GrupoProtocolo[] | "todos">([]);
   const esProtocolo = bucket === BUCKET_PROTOCOLOS;
   const codigoAudiencia = audiencia === "todos" ? "todos" : [...audiencia].sort().join("");
@@ -50,6 +54,10 @@ export default function DocumentosPdf({ bucket, carpeta, titulo, descripcion, pu
   async function adjuntar(evento: ChangeEvent<HTMLInputElement>) {
     const archivos = Array.from(evento.target.files ?? []);
     evento.target.value = "";
+    if (esProtocolo) {
+      if (archivos.length) setSeleccionados(archivos);
+      return;
+    }
     await guardar(archivos);
   }
 
@@ -60,12 +68,17 @@ export default function DocumentosPdf({ bucket, carpeta, titulo, descripcion, pu
     setMensaje("");
     let guardados = 0;
     const fallos: string[] = [];
+    const pendientes: File[] = [];
     for (const archivo of archivos) {
       setProgreso(0);
       try { await subirPdf(bucket, carpeta, archivo, reemplazo, setProgreso, codigoAudiencia); guardados += 1; }
-      catch (error) { fallos.push(`${archivo.name} · ${mensajeError(error)}`); }
+      catch (error) {
+        fallos.push(`${archivo.name} · ${mensajeError(error)}`);
+        pendientes.push(archivo);
+      }
     }
     setAvisos(fallos);
+    if (esProtocolo) setSeleccionados(pendientes);
     if (guardados) {
       setMensaje(reemplazo ? "PDF reemplazado." : guardados === 1 ? "Se guardó 1 PDF." : `Se guardaron ${guardados} PDF.`);
       setRevisar(valor => valor + 1);
@@ -110,18 +123,54 @@ export default function DocumentosPdf({ bucket, carpeta, titulo, descripcion, pu
     }
   }
 
+  function accionesArchivo(item: DocumentoPdf) {
+    return <>
+        {puedeSubir && escanear && permisos && (!permisos.solo_propios || permisos.propios.includes(item.objeto)) && <label className="documentos-pdf-carga">Reemplazar PDF
+          <input type="file" accept="application/pdf,.pdf" disabled={cargando || Boolean(borrando)} aria-label={`Reemplazar ${item.nombre}`}
+            onChange={evento => {
+              const archivo = evento.target.files?.[0];
+              evento.target.value = "";
+              if (archivo && window.confirm(`¿Reemplazar «${item.nombre}»? Se conservará el nombre del adjunto.`)) {
+                void guardar([archivo], item.objeto);
+              }
+            }} />
+        </label>}
+        <button type="button" className={esProtocolo ? "pr-boton pr-descarga" : "acceso-secundario"} disabled={Boolean(descarga)} onClick={() => void descargar(item.objeto,item.nombre)}
+          aria-label={`Descargar ${item.nombre}`}>{descarga === item.objeto ? "Descargando…" : "Descargar PDF"}</button>
+        {puedeSubir && permisos?.propios.includes(item.objeto) && <button type="button"
+          className="acceso-secundario documentos-pdf-eliminar" disabled={cargando || Boolean(borrando)}
+          aria-label={`Eliminar ${item.nombre}`} onClick={() => void eliminar(item.objeto, item.nombre)}>
+          {borrando === item.objeto ? "Eliminando…" : "Eliminar PDF"}
+        </button>}
+    </>;
+  }
+
   const visibles = documentos?.filter(item => normalizar(item.nombre).includes(normalizar(busqueda.trim())));
   return <section className="documentos-pdf">
     <header className="documentos-pdf-cabecera">
       <div><h3>{titulo}</h3>{descripcion && <p>{descripcion}</p>}</div>
+      {puedeSubir && esProtocolo && <button type="button" className="pr-boton pr-principal"
+        aria-expanded={formularioAbierto} aria-controls={formularioId} disabled={cargaBloqueada}
+        onClick={() => setFormularioAbierto(actual => !actual)}>
+        {formularioAbierto ? "Cerrar carga" : "Subir PDF"}
+      </button>}
       {puedeSubir && !esProtocolo && <label className="documentos-pdf-carga">
         Seleccionar PDF
         <input type="file" multiple accept="application/pdf,.pdf" disabled={cargando || Boolean(borrando)} onChange={evento => void adjuntar(evento)} />
         <small>Hasta {LIMITE_PDF_MB} MB por archivo</small>
       </label>}
     </header>
-    {puedeSubir && esProtocolo && <fieldset className="documentos-pdf-audiencia" disabled={cargaBloqueada}>
-      <legend>¿Quién puede ver los PDF que vas a subir?</legend>
+    {puedeSubir && esProtocolo && <fieldset id={formularioId} hidden={!formularioAbierto}
+      className="documentos-pdf-audiencia" disabled={cargaBloqueada}>
+      <legend>Publicar protocolos</legend>
+      <label className="documentos-pdf-carga">Seleccionar PDF
+        <input type="file" multiple accept="application/pdf,.pdf" onChange={evento => void adjuntar(evento)} />
+        <small>Hasta {LIMITE_PDF_MB} MB por archivo</small>
+      </label>
+      {seleccionados.length > 0 && <ul aria-label="PDF seleccionados">
+        {seleccionados.map((archivo, indice) => <li key={indice}>{archivo.name}</li>)}
+      </ul>}
+      <p>¿Quién puede ver los PDF?</p>
       <div className="documentos-pdf-grupos">
         <label><input type="checkbox" checked={audiencia === "todos"} onChange={evento => {
           setAudiencia(evento.target.checked ? "todos" : []);
@@ -132,11 +181,8 @@ export default function DocumentosPdf({ bucket, carpeta, titulo, descripcion, pu
         </label>)}
       </div>
       <p>Superadministración y superdesarrollo tienen acceso a todos los protocolos.</p>
-      <label className="documentos-pdf-carga">Seleccionar PDF para publicar
-        <input type="file" multiple accept="application/pdf,.pdf" disabled={!codigoAudiencia || cargaBloqueada}
-          onChange={evento => void adjuntar(evento)} />
-        <small>{codigoAudiencia ? `Hasta ${LIMITE_PDF_MB} MB por archivo` : "Selecciona al menos un grupo para adjuntar PDF."}</small>
-      </label>
+      <button type="button" className="pr-boton pr-principal" disabled={!codigoAudiencia || !seleccionados.length || cargaBloqueada}
+        onClick={() => void guardar(seleccionados)}>Publicar PDF</button>
     </fieldset>}
     {puedeSubir && escanear && <EscanearDocumentoPdf ocupado={cargando || Boolean(borrando)} onPdf={archivo => guardar([archivo])} />}
     {buscar && <label className="documentos-pdf-buscar">Buscar protocolos
@@ -149,29 +195,14 @@ export default function DocumentosPdf({ bucket, carpeta, titulo, descripcion, pu
       onClick={() => { setErrorLista(""); setRevisar(valor => valor + 1); }}>Reintentar</button></p>}
     {!documentos && !errorLista && <p role="status">Consultando archivos…</p>}
     {visibles?.length === 0 && <p>{busqueda.trim() ? "No hay PDF con ese nombre." : "Aún no hay PDF adjuntos."}</p>}
-    {visibles && visibles.length > 0 && <ul className="documentos-pdf-lista">
+    {renderArchivo && visibles && <div className="pr-protocolos-publicados">
+      {visibles.map(item => <div key={item.objeto}>{renderArchivo(item, accionesArchivo(item))}</div>)}
+    </div>}
+    {!renderArchivo && visibles && visibles.length > 0 && <ul className="documentos-pdf-lista">
       {visibles.map(item => <li key={item.objeto}>
         <div><strong>{item.nombre}</strong>{item.fecha && <small>{fechaColombia.format(new Date(item.fecha))}</small>}
           {puedeSubir && item.visibilidad && <small>Visibilidad · {item.visibilidad}</small>}</div>
-        <div className="documentos-pdf-acciones">
-        {puedeSubir && escanear && permisos && (!permisos.solo_propios || permisos.propios.includes(item.objeto)) && <label className="documentos-pdf-carga">Reemplazar PDF
-          <input type="file" accept="application/pdf,.pdf" disabled={cargando || Boolean(borrando)} aria-label={`Reemplazar ${item.nombre}`}
-            onChange={evento => {
-              const archivo = evento.target.files?.[0];
-              evento.target.value = "";
-              if (archivo && window.confirm(`¿Reemplazar «${item.nombre}»? Se conservará el nombre del adjunto.`)) {
-                void guardar([archivo], item.objeto);
-              }
-            }} />
-        </label>}
-        <button type="button" className="acceso-secundario" disabled={Boolean(descarga)} onClick={() => void descargar(item.objeto,item.nombre)}
-          aria-label={`Descargar ${item.nombre}`}>{descarga === item.objeto ? "Descargando…" : "Descargar PDF"}</button>
-        {puedeSubir && permisos?.propios.includes(item.objeto) && <button type="button"
-          className="acceso-secundario documentos-pdf-eliminar" disabled={cargando || Boolean(borrando)}
-          aria-label={`Eliminar ${item.nombre}`} onClick={() => void eliminar(item.objeto, item.nombre)}>
-          {borrando === item.objeto ? "Eliminando…" : "Eliminar PDF"}
-        </button>}
-        </div>
+        <div className="documentos-pdf-acciones">{accionesArchivo(item)}</div>
       </li>)}
     </ul>}
   </section>;

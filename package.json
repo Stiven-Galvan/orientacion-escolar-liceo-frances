@@ -16,6 +16,7 @@
     "jspdf": "^4.2.1",
     "jszip": "3.10.2",
     "pdf-lib": "1.17.1",
+    "pdfjs-dist": "5.4.624",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tus-js-client": "4.3.1"
