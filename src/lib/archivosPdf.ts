@@ -1,9 +1,11 @@
 import { supabase } from "./supabase";
 
 export const BUCKET_SOPORTES = "admisiones-soportes";
+export const BUCKET_DOCUMENTOS_ESTUDIANTE = "estudiantes-documentos-pdf";
 export const BUCKET_PROTOCOLOS = "protocolos-pdf";
 const PREFIJO_SOPORTE = "posterior-";
-const LIMITE_PDF = 20 * 1024 * 1024;
+export const LIMITE_PDF_MB = 50;
+const BLOQUE_TUS = 6 * 1024 * 1024;
 const TAMANO_PAGINA = 100;
 
 function almacenamiento(bucket: string) {
@@ -25,7 +27,7 @@ export async function listarPdf(bucket: string, carpeta: string) {
         documentos.push({
           objeto: `${carpeta}/${item.name}`,
           nombre: item.name.slice(item.name.indexOf("--") + 2).replaceAll("_", " "),
-          fecha: item.created_at,
+          fecha: item.updated_at ?? item.created_at,
         });
       }
     }
@@ -33,18 +35,51 @@ export async function listarPdf(bucket: string, carpeta: string) {
   }
 }
 
-export async function subirPdf(bucket: string, carpeta: string, archivo: File) {
-  if (!/\.pdf$/i.test(archivo.name) || archivo.size === 0 || archivo.size > LIMITE_PDF) {
-    throw new Error("Selecciona un PDF de hasta 20 MB.");
+export async function subirPdf(bucket: string, carpeta: string, archivo: File, reemplazo?: string,
+  onProgreso?: (porcentaje: number) => void) {
+  if (!/\.pdf$/i.test(archivo.name) || archivo.size === 0 || archivo.size > LIMITE_PDF_MB * 1024 * 1024) {
+    throw new Error(`Selecciona un PDF de hasta ${LIMITE_PDF_MB} MB.`);
   }
   const cabecera = await archivo.slice(0, 1024).text();
   if (!/%PDF-\d\.\d/.test(cabecera)) throw new Error("El archivo seleccionado no es un PDF válido.");
   const nombre = archivo.name.slice(0, -4).normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-zA-Z0-9-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 120) || "Documento";
   const prefijo = bucket === BUCKET_SOPORTES ? PREFIJO_SOPORTE : "";
-  const ruta = `${carpeta}/${prefijo}${crypto.randomUUID()}--${nombre}.pdf`;
-  const { error } = await almacenamiento(bucket).upload(ruta, archivo, { contentType: "application/pdf", upsert: false });
+  const ruta = reemplazo ?? `${carpeta}/${prefijo}${crypto.randomUUID()}--${nombre}.pdf`;
+  if (archivo.size > BLOQUE_TUS) {
+    await subirPorPartes(bucket, ruta, archivo, Boolean(reemplazo), onProgreso);
+    return;
+  }
+  const { error } = await almacenamiento(bucket).upload(ruta, archivo, { contentType: "application/pdf", upsert: Boolean(reemplazo) });
   if (error) throw error;
+  onProgreso?.(100);
+}
+
+async function subirPorPartes(bucket: string, objeto: string, archivo: File, reemplazar: boolean,
+  onProgreso?: (porcentaje: number) => void) {
+  if (!supabase) throw new Error("Falta configurar Supabase");
+  const { data, error } = await supabase.auth.getSession();
+  if (error || !data.session) throw new Error("Vuelve a ingresar para subir el archivo.");
+  const { Upload } = await import("tus-js-client");
+  const url = new URL(import.meta.env.VITE_SUPABASE_URL);
+  if (url.hostname.endsWith(".supabase.co")) url.hostname = url.hostname.replace(".supabase.co", ".storage.supabase.co");
+  const endpoint = new URL("/storage/v1/upload/resumable", url).href;
+  return new Promise<void>((resolve, reject) => {
+    const subida = new Upload(archivo, {
+      endpoint, chunkSize: BLOQUE_TUS, uploadDataDuringCreation: true, storeFingerprintForResuming: false,
+      retryDelays: [0, 1000, 3000, 5000, 10000],
+      headers: {
+        authorization: `Bearer ${data.session.access_token}`,
+        apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+        "x-upsert": String(reemplazar),
+      },
+      metadata: { bucketName: bucket, objectName: objeto, contentType: "application/pdf", cacheControl: "0" },
+      onProgress: (enviados, total) => onProgreso?.(Math.round(enviados * 100 / total)),
+      onError: reject,
+      onSuccess: () => resolve(),
+    });
+    subida.start();
+  });
 }
 
 export async function descargarPdfGuardado(bucket: string, objeto: string, nombre: string) {
@@ -61,9 +96,13 @@ export async function descargarPdfGuardado(bucket: string, objeto: string, nombr
 }
 
 export async function retirarSoportesPosteriores(entrevistaId: string) {
-  const soportes = await listarPdf(BUCKET_SOPORTES, entrevistaId);
+  return retirarDocumentos(BUCKET_SOPORTES, entrevistaId);
+}
+
+export async function retirarDocumentos(bucket: string, carpeta: string) {
+  const soportes = await listarPdf(bucket, carpeta);
   for (let inicio = 0; inicio < soportes.length; inicio += TAMANO_PAGINA) {
-    const { error } = await almacenamiento(BUCKET_SOPORTES).remove(
+    const { error } = await almacenamiento(bucket).remove(
       soportes.slice(inicio, inicio + TAMANO_PAGINA).map(item => item.objeto),
     );
     if (error) throw error;

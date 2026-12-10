@@ -12,6 +12,7 @@ export type Firma = {
 export type Firmas = {
   orientador: Firma;
   acudiente: Firma;
+  segundoAcudiente?: Firma;
   formato?: "admision_v2";
   adjunto?: "tarjeta_profesional" | "soporte_anterior";
 };
@@ -38,16 +39,17 @@ function LienzoFirma({ persona, imagenInicial, onChange }: {
   const lienzo = useRef<HTMLCanvasElement>(null);
   const puntero = useRef<number | null>(null);
 
+  const [imagenGuardada] = useState(imagenInicial);
   useEffect(() => {
-    if (!imagenInicial) return;
+    if (!imagenGuardada) return;
     const imagen = new Image();
     imagen.onload = () => {
       const canvas = lienzo.current;
       if (canvas) canvas.getContext("2d")?.drawImage(imagen, 0, 0, canvas.width, canvas.height);
     };
-    imagen.src = imagenInicial;
+    imagen.src = imagenGuardada;
     return () => { imagen.onload = null; };
-  }, [imagenInicial]);
+  }, [imagenGuardada]);
 
   function punto(evento: globalThis.PointerEvent, canvas: HTMLCanvasElement) {
     const rect = canvas.getBoundingClientRect();
@@ -126,43 +128,16 @@ function LienzoFirma({ persona, imagenInicial, onChange }: {
   );
 }
 
-export default function FirmasEntrevista({ nombreOrientador, inicial, aspirantes, tarjetaProfesional, onTarjetaProfesional, onContinuar, onVolver }: Props) {
-  const [orientador, setOrientador] = useState(() => ({
-    ...firmaVacia(nombreOrientador),
-    imagen: inicial?.orientador.nombre === nombreOrientador ? inicial.orientador.imagen : "",
-  }));
-  const [acudiente, setAcudiente] = useState(() => inicial?.acudiente ?? firmaVacia());
-  const [error, setError] = useState("");
-
-  function continuar(evento: FormEvent<HTMLFormElement>) {
-    evento.preventDefault();
-    const nombre = acudiente.nombre.trim();
-    const documento = acudiente.documento.trim();
-    if (nombre.length < 2 || documento.length < 3 || !acudiente.aceptacion) {
-      setError("Completa el nombre y documento del acudiente y marca «Acepto».");
-      return;
-    }
-    onContinuar({ formato: "admision_v2", orientador, acudiente: { ...acudiente, nombre, documento } });
-  }
-
+function CamposAcudiente({ titulo, acudiente, setAcudiente, aspirantes, imagenInicial }: {
+  titulo: string;
+  acudiente: Firma;
+  setAcudiente: (firma: Firma) => void;
+  aspirantes?: string[];
+  imagenInicial: string;
+}) {
   return (
-    <form className="panel en-section" onSubmit={continuar}>
-      <h2>Orientador y aceptación del acudiente</h2>
-      <p>El PDF deja espacio para firmar a mano.</p>
-      <div className="en-signatures-grid">
-        <fieldset className="en-signature-card">
-          <legend>Información del orientador</legend>
-          <p><strong>{nombreOrientador}</strong></p>
-          <LienzoFirma persona="orientación" imagenInicial={inicial?.orientador.nombre === nombreOrientador ? inicial.orientador.imagen : ""}
-            onChange={imagen => setOrientador(actual => ({ ...actual, imagen }))} />
-          <label className="en-field en-section">
-            Número de tarjeta profesional
-            <input type="text" maxLength={40} value={tarjetaProfesional}
-              onChange={evento => onTarjetaProfesional(evento.target.value)} />
-          </label>
-        </fieldset>
-        <fieldset className="en-signature-card">
-          <legend>Padre, madre o acudiente</legend>
+    <fieldset className="en-signature-card">
+          <legend>{titulo}</legend>
           <label className="en-field">
             Nombre completo *
             <input required minLength={2} maxLength={180} value={acudiente.nombre}
@@ -182,9 +157,68 @@ export default function FirmasEntrevista({ nombreOrientador, inicial, aspirantes
             {aspirantes ? `Acepto el contenido de la entrevista de admisión de ${aspirantes.join(" y ")}.` :
               "Acepto el contenido de la entrevista de admisión."}
           </label>
-          <LienzoFirma persona="padre, madre o acudiente" imagenInicial={inicial?.acudiente?.imagen ?? ""}
-            onChange={imagen => setAcudiente(actual => ({ ...actual, imagen }))} />
+          <LienzoFirma persona={titulo} imagenInicial={imagenInicial}
+            onChange={imagen => setAcudiente({ ...acudiente, imagen })} />
+    </fieldset>
+  );
+}
+
+export default function FirmasEntrevista({ nombreOrientador, inicial, aspirantes, tarjetaProfesional, onTarjetaProfesional, onContinuar, onVolver }: Props) {
+  const [orientador, setOrientador] = useState(() => ({
+    ...firmaVacia(nombreOrientador),
+    imagen: inicial?.orientador.nombre === nombreOrientador ? inicial.orientador.imagen : "",
+  }));
+  const [acudiente, setAcudiente] = useState(() => inicial?.acudiente ?? firmaVacia());
+  const [segundo, setSegundo] = useState(() => inicial?.segundoAcudiente ?? firmaVacia());
+  const [segundoHabilitado, setSegundoHabilitado] = useState(Boolean(inicial?.segundoAcudiente));
+  const [error, setError] = useState("");
+
+  function continuar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    const nombre = acudiente.nombre.trim();
+    const documento = acudiente.documento.trim();
+    if (nombre.length < 2 || documento.length < 3 || !acudiente.aceptacion) {
+      setError("Completa el nombre y documento del acudiente y marca «Acepto».");
+      return;
+    }
+    const nombreSegundo = segundo.nombre.trim();
+    const documentoSegundo = segundo.documento.trim();
+    if (segundoHabilitado && (nombreSegundo.length < 2 || documentoSegundo.length < 3 || !segundo.aceptacion)) {
+      setError("Completa los datos del segundo acudiente y marca su aceptación.");
+      return;
+    }
+    if (segundoHabilitado && documentoSegundo.toUpperCase() === documento.toUpperCase()) {
+      setError("El segundo acudiente debe tener un documento de identidad distinto.");
+      return;
+    }
+    onContinuar({ formato: "admision_v2", orientador, acudiente: { ...acudiente, nombre, documento },
+      segundoAcudiente: segundoHabilitado ? { ...segundo, nombre: nombreSegundo, documento: documentoSegundo } : undefined });
+  }
+
+  return (
+    <form className="panel en-section" onSubmit={continuar}>
+      <h2>Orientador y aceptación del acudiente</h2>
+      <p>El PDF deja espacio para firmar a mano.</p>
+      <label className="en-signature-consent">
+        <input type="checkbox" checked={segundoHabilitado} onChange={evento => setSegundoHabilitado(evento.target.checked)} />
+        Agregar segundo acudiente (opcional)
+      </label>
+      <div className="en-signatures-grid">
+        <fieldset className="en-signature-card">
+          <legend>Información del orientador</legend>
+          <p><strong>{nombreOrientador}</strong></p>
+          <LienzoFirma persona="orientación" imagenInicial={inicial?.orientador.nombre === nombreOrientador ? inicial.orientador.imagen : ""}
+            onChange={imagen => setOrientador(actual => ({ ...actual, imagen }))} />
+          <label className="en-field en-section">
+            Número de tarjeta profesional
+            <input type="text" maxLength={40} value={tarjetaProfesional}
+              onChange={evento => onTarjetaProfesional(evento.target.value)} />
+          </label>
         </fieldset>
+        <CamposAcudiente titulo="Padre, madre o acudiente" acudiente={acudiente} setAcudiente={setAcudiente}
+          aspirantes={aspirantes} imagenInicial={inicial?.acudiente?.imagen ?? ""} />
+        {segundoHabilitado && <CamposAcudiente titulo="Segundo acudiente" acudiente={segundo} setAcudiente={setSegundo}
+          aspirantes={aspirantes} imagenInicial={segundo.imagen} />}
       </div>
       {error && <p className="en-warning en-section" role="alert">{error}</p>}
       <div className="en-actions en-section">

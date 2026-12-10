@@ -30,17 +30,20 @@ export function generarPdfEntrevista(datos:Record<string,string>,firmas?:unknown
     },
     { cargo: 'Padre, madre o acudiente', nombre: '', documento: '____________________', lineaManuscrita: true },
   ];
-  for (const [indice, clave] of ['orientador','acudiente'].entries()) {
+  if (registro.segundoAcudiente && typeof registro.segundoAcudiente === 'object') {
+    lista.push({ cargo: 'Segundo acudiente', nombre: '', documento: '____________________', lineaManuscrita: true });
+  }
+  for (const [indice, clave] of ['orientador','acudiente','segundoAcudiente'].slice(0, lista.length).entries()) {
     const valor = registro[clave];
     if (!valor || typeof valor !== 'object') continue;
     const firma = valor as Record<string, unknown>;
     const tarjeta = lista[indice];
     tarjeta.nombre = String(firma.nombre || tarjeta.nombre);
-    if (clave === 'acudiente') tarjeta.documento = String(firma.documento || tarjeta.documento || '');
+    if (clave !== 'orientador') tarjeta.documento = String(firma.documento || tarjeta.documento || '');
     if (typeof firma.imagen === 'string' && /^data:image\/(png|jpeg);base64,/.test(firma.imagen)) {
       tarjeta.imagen = firma.imagen;
     }
-    if (clave === 'acudiente' && firma.aceptacion === true) {
+    if (clave !== 'orientador' && firma.aceptacion === true) {
       tarjeta.aceptacion = 'Aceptó el contenido de la entrevista.';
     }
   }

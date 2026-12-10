@@ -560,7 +560,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
       </div>
       <CompromisoPrivado key={item.id} entidad="entrevista" id={item.id} puedeEditar={puedeEditarEntrevista(item)} />
       {puedeEditarEntrevista(item) && !item.eliminando && <DocumentosPdf bucket={BUCKET_SOPORTES} carpeta={item.id}
-        titulo="Soportes PDF" descripcion="Adjunta documentos que lleguen después de la entrevista." puedeSubir />}
+        titulo="Soportes PDF" descripcion="Adjunta documentos que lleguen después de la entrevista." puedeSubir escanear />}
       {item.soporteProfesional && puedeEditarEntrevista(item) && (
         <div className="en-support-box">
           <p className="en-muted">

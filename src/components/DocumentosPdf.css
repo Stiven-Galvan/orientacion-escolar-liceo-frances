@@ -20,3 +20,7 @@
 .documentos-pdf-lista { padding: 0; margin: 12px 0 0; list-style: none; }
 .documentos-pdf-lista li { padding: 10px 0; border-top: 1px solid #e4ece6; overflow-wrap: anywhere; }
 .documentos-pdf [role="alert"] { color: #922f26; }
+.documentos-pdf-escaner { margin: 14px 0; padding: 12px; border: 1px solid #dce7df; border-radius: 8px; }
+.documentos-pdf-escaner summary { cursor: pointer; font-weight: 600; }
+.documentos-pdf-escaner li { margin-bottom: 6px; }
+.documentos-pdf-acciones { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
