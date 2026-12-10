@@ -1,3 +1,5 @@
+import DocumentosPdf from "../../components/DocumentosPdf";
+import { BUCKET_DOCUMENTOS_ESTUDIANTE } from "../../lib/archivosPdf";
 import Seguimiento from "../seguimiento/Seguimiento";
 import RemisionesEspeciales from "../especiales/RemisionesEspeciales";
 import ProcesosAutonomos from "../autonomos/ProcesosAutonomos";
@@ -35,6 +37,8 @@ export default function FichaEstudiante({ onPendientes=sinPendientes,onAbrirRemi
     </section>
     <section className="panel estudiantes-panel"><h2>Matrículas por año</h2>{ficha.matriculas.length ? <ul className="estudiantes-matriculas">{ficha.matriculas.map(m => <li key={m.id}><strong>{m.anio_lectivo}</strong><span>{nombreGrado(m.grado)}{m.seccion ? ` · Grupo ${m.seccion}` : " · Sin sección"}</span>{puedeEliminar && <button type="button" className="personal-peligro" disabled={ocupado || e.eliminando} onClick={() => onEliminarMatricula(m.id)}>Eliminar matrícula</button>}</li>)}</ul> : <p>Sin matrícula registrada. Usa Editar ficha para asignar año y grado.</p>}</section>
     {e.eliminando && <p className="estudiantes-error" role="status">El expediente tiene una eliminación pendiente. Un superadministrador o el desarrollador puede reintentar para terminar de retirar sus soportes y registros.</p>}
+    {!e.eliminando && <DocumentosPdf key={e.id} bucket={BUCKET_DOCUMENTOS_ESTUDIANTE} carpeta={e.id}
+      titulo="Documentos del estudiante" descripcion="Sube PDF, escanea páginas o reemplaza un adjunto." puedeSubir escanear />}
     <RemisionesEstudiante id={e.id} onAbrir={onAbrirRemision}/>
     {!e.eliminando && <Seguimiento key={e.id} perfil={perfil} rolVista={perfil.rol} estudianteId={e.id} onAbrirRemision={onAbrirRemision} />}
     <PasarPiar perfil={perfil} estudianteId={e.id} anios={ficha.matriculas.map(m => m.anio_lectivo)} bloqueado={ocupado || !!e.eliminando || e.estado !== "activo"} onActualizar={onActualizar} />

@@ -1,3 +1,4 @@
+import { BUCKET_DOCUMENTOS_ESTUDIANTE, retirarDocumentos } from "./archivosPdf";
 import { BUCKET_ACTIVIDADES } from "../pages/actividades/modelosActividades";
 import { BUCKET_AUTONOMOS } from "../pages/autonomos/modelosAutonomos";
 import { BUCKET_INTERVENCIONES } from "../pages/intervenciones/modelosIntervenciones";
@@ -15,6 +16,7 @@ export async function eliminarRegistro(tipo: "estudiante" | "matricula" | "curso
     };
     const paso = await llamar(false);
     if (paso.eliminado) return;
+    if (id) await retirarDocumentos(BUCKET_DOCUMENTOS_ESTUDIANTE, id);
     for (const [bucket, rutas] of [[BUCKET_SOPORTES, paso.rutas], [BUCKET_EVIDENCIAS, paso.evidencias_rutas], [BUCKET_REMISION,paso.remisiones_rutas], [BUCKET_INTERVENCIONES,paso.intervenciones_rutas], [BUCKET_AUTONOMOS,paso.autonomos_rutas], [BUCKET_ACTIVIDADES,paso.especiales_rutas]] as const) {
       if (!rutas?.length) continue;
       for(let i=0;i<rutas.length;i+=100){
