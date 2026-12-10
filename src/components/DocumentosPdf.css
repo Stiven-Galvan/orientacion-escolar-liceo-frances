@@ -25,3 +25,7 @@
 .documentos-pdf-escaner li { margin-bottom: 6px; }
 .documentos-pdf-acciones { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .documentos-pdf-eliminar { color: #922f26; border-color: #e3beb7; }
+.documentos-pdf-audiencia { margin: 16px 0; padding: 14px; border: 1px solid #dce7df; border-radius: 8px; min-width: 0; }
+.documentos-pdf-audiencia legend { padding-inline: 6px; font-weight: 600; }
+.documentos-pdf-grupos { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.documentos-pdf-grupos label { display: inline-flex; align-items: center; gap: 6px; }

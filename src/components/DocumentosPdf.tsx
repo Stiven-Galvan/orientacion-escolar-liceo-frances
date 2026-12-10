@@ -1,5 +1,6 @@
 import { useEffect, useState, type ChangeEvent } from "react";
-import { descargarPdfGuardado, eliminarPdfPropio, LIMITE_PDF_MB, listarPdf, permisosDocumentosPdf, subirPdf } from "../lib/archivosPdf";
+import { BUCKET_PROTOCOLOS, descargarPdfGuardado, gruposProtocolos, eliminarPdfPropio, LIMITE_PDF_MB, listarPdf, permisosDocumentosPdf, subirPdf } from "../lib/archivosPdf";
+import type { GrupoProtocolo } from "../lib/archivosPdf";
 import { mensajeError } from "../pages/estudiantes/modelos";
 import EscanearDocumentoPdf from "./EscanearDocumentoPdf";
 import "./DocumentosPdf.css";
@@ -27,6 +28,16 @@ export default function DocumentosPdf({ bucket, carpeta, titulo, descripcion, pu
   const [errorLista, setErrorLista] = useState("");
   const [avisos, setAvisos] = useState<string[]>([]);
   const [mensaje, setMensaje] = useState("");
+  const [audiencia, setAudiencia] = useState<GrupoProtocolo[] | "todos">([]);
+  const esProtocolo = bucket === BUCKET_PROTOCOLOS;
+  const codigoAudiencia = audiencia === "todos" ? "todos" : [...audiencia].sort().join("");
+  const cargaBloqueada = cargando || Boolean(borrando);
+  const seleccionarGrupo = (grupo: GrupoProtocolo, marcado: boolean) => {
+    setAudiencia(prev => {
+      const grupos = prev === "todos" ? Object.keys(gruposProtocolos) as GrupoProtocolo[] : prev;
+      return marcado ? [...new Set([...grupos, grupo])] : grupos.filter(actual => actual !== grupo);
+    });
+  };
 
   useEffect(() => {
     let vigente = true;
@@ -51,7 +62,7 @@ export default function DocumentosPdf({ bucket, carpeta, titulo, descripcion, pu
     const fallos: string[] = [];
     for (const archivo of archivos) {
       setProgreso(0);
-      try { await subirPdf(bucket, carpeta, archivo, reemplazo, setProgreso); guardados += 1; }
+      try { await subirPdf(bucket, carpeta, archivo, reemplazo, setProgreso, codigoAudiencia); guardados += 1; }
       catch (error) { fallos.push(`${archivo.name} · ${mensajeError(error)}`); }
     }
     setAvisos(fallos);
@@ -103,12 +114,30 @@ export default function DocumentosPdf({ bucket, carpeta, titulo, descripcion, pu
   return <section className="documentos-pdf">
     <header className="documentos-pdf-cabecera">
       <div><h3>{titulo}</h3>{descripcion && <p>{descripcion}</p>}</div>
-      {puedeSubir && <label className="documentos-pdf-carga">
-        Seleccionar PDF{buscar ? " para publicar" : ""}
+      {puedeSubir && !esProtocolo && <label className="documentos-pdf-carga">
+        Seleccionar PDF
         <input type="file" multiple accept="application/pdf,.pdf" disabled={cargando || Boolean(borrando)} onChange={evento => void adjuntar(evento)} />
-        <small>Hasta {LIMITE_PDF_MB} MB por archivo{buscar ? " · Visible para el equipo escolar" : ""}</small>
+        <small>Hasta {LIMITE_PDF_MB} MB por archivo</small>
       </label>}
     </header>
+    {puedeSubir && esProtocolo && <fieldset className="documentos-pdf-audiencia" disabled={cargaBloqueada}>
+      <legend>¿Quién puede ver los PDF que vas a subir?</legend>
+      <div className="documentos-pdf-grupos">
+        <label><input type="checkbox" checked={audiencia === "todos"} onChange={evento => {
+          setAudiencia(evento.target.checked ? "todos" : []);
+        }} /> Todos</label>
+        {Object.entries(gruposProtocolos).map(([grupo, etiqueta]) => <label key={grupo}>
+          <input type="checkbox" checked={audiencia === "todos" || audiencia.includes(grupo as GrupoProtocolo)}
+            onChange={evento => seleccionarGrupo(grupo as GrupoProtocolo, evento.target.checked)} /> {etiqueta}
+        </label>)}
+      </div>
+      <p>Superadministración y superdesarrollo tienen acceso a todos los protocolos.</p>
+      <label className="documentos-pdf-carga">Seleccionar PDF para publicar
+        <input type="file" multiple accept="application/pdf,.pdf" disabled={!codigoAudiencia || cargaBloqueada}
+          onChange={evento => void adjuntar(evento)} />
+        <small>{codigoAudiencia ? `Hasta ${LIMITE_PDF_MB} MB por archivo` : "Selecciona al menos un grupo para adjuntar PDF."}</small>
+      </label>
+    </fieldset>}
     {puedeSubir && escanear && <EscanearDocumentoPdf ocupado={cargando || Boolean(borrando)} onPdf={archivo => guardar([archivo])} />}
     {buscar && <label className="documentos-pdf-buscar">Buscar protocolos
       <input type="search" value={busqueda} onChange={evento => setBusqueda(evento.target.value)} placeholder="Nombre del documento" />
@@ -122,7 +151,8 @@ export default function DocumentosPdf({ bucket, carpeta, titulo, descripcion, pu
     {visibles?.length === 0 && <p>{busqueda.trim() ? "No hay PDF con ese nombre." : "Aún no hay PDF adjuntos."}</p>}
     {visibles && visibles.length > 0 && <ul className="documentos-pdf-lista">
       {visibles.map(item => <li key={item.objeto}>
-        <div><strong>{item.nombre}</strong>{item.fecha && <small>{fechaColombia.format(new Date(item.fecha))}</small>}</div>
+        <div><strong>{item.nombre}</strong>{item.fecha && <small>{fechaColombia.format(new Date(item.fecha))}</small>}
+          {puedeSubir && item.visibilidad && <small>Visibilidad · {item.visibilidad}</small>}</div>
         <div className="documentos-pdf-acciones">
         {puedeSubir && escanear && permisos && (!permisos.solo_propios || permisos.propios.includes(item.objeto)) && <label className="documentos-pdf-carga">Reemplazar PDF
           <input type="file" accept="application/pdf,.pdf" disabled={cargando || Boolean(borrando)} aria-label={`Reemplazar ${item.nombre}`}
