@@ -1,5 +1,3 @@
-import SelectorSalon from "../../components/SelectorSalon";
-import { claveSalon, useSalonesAdmision } from "../../lib/salones";
 import { ClasificarAdmision } from "./clasificacion";
 import { escalaAdmision, type Clasificacion } from "./escalaAdmision";
 import "./clasificacion.css";
@@ -7,7 +5,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { cargarEntrevistas, convertirEntrevista, guardarEntrevista, guardarEntrevistaHermanos, operarEntrevista, obtenerSoporte, eliminarEntrevista, rechazarEntrevista } from "../../lib/entrevistas";
 import type { EntrevistaGuardada as Entrevista, SoporteGuardado } from "../../lib/entrevistas";
 import type { Perfil, Rol } from "../../types/perfil";
-import { mensajeError } from "../estudiantes/modelos";
+import { mensajeError, nombreGrado } from "../estudiantes/modelos";
 import type { FormEvent } from "react";
 import "./EstudiantesNuevos.css";
 import DocumentosPdf from "../../components/DocumentosPdf";
@@ -114,6 +112,11 @@ function fechaColombia() {
     timeZone: "America/Bogota",
   }).format(new Date());
 }
+function codigoGrado(grado?: string) {
+  const texto = grado?.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") ?? "";
+  return ["pre-kinder", "kinder", "transicion"].includes(texto) ? texto : texto.replace(/[^0-9]/g, "");
+}
+
 function datosIniciales(orientador: string): DatosEntrevista {
   const fecha = fechaColombia();
   return {
@@ -173,8 +176,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
   const [condiciones, setCondiciones] = useState<string[]>([]);
   const [fuente, setFuente] = useState(FUENTES[0]);
   const [revisionEquipo, setRevisionEquipo] = useState(0);
-  const [salon, setSalon] = useState("");
-  const catalogoSalones = useSalonesAdmision(activa, revisionEquipo);
+  const [gradoFiltro, setGradoFiltro] = useState("");
   const [entrevistas, setEntrevistas] = useState<Entrevista[]>([]);
   const [borradorId, setBorradorId] = useState<string>(() => crypto.randomUUID());
   const [cargando, setCargando] = useState(true);
@@ -187,7 +189,6 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
   const [detalleId, setDetalleId] = useState<string | null>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [mostrarArchivo, setMostrarArchivo] = useState(false);
-  const [gradoDashboard, setGradoDashboard] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -691,16 +692,16 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
     </>;
   }
 
-  const entrevistasPorSalon = salon ? entrevistas.filter(item => claveSalon(item.datos.grado, item.datos.grupo) === salon) : entrevistas;
-  const conSeguimiento = entrevistasPorSalon.filter(
+  const entrevistasPorGrado = gradoFiltro ? entrevistas.filter(item => codigoGrado(item.datos.grado) === gradoFiltro) : entrevistas;
+  const conSeguimiento = entrevistasPorGrado.filter(
     (item) => !item.archivado && item.estado === "Pendiente" && !item.eliminando,
   );
-  const sinSeguimiento = entrevistasPorSalon.filter(
+  const sinSeguimiento = entrevistasPorGrado.filter(
     (item) => !item.archivado && item.estado === "Sin seguimiento" && !item.eliminando,
   );
-  const archivadas = entrevistasPorSalon.filter((item) => item.archivado && !item.eliminando);
-  const filtradas = entrevistasPorSalon.filter(
-    (item) => item.estado !== "Borrador" && item.estado !== "No admitido" && !item.eliminando && (!gradoDashboard || item.datos.grado === gradoDashboard),
+  const archivadas = entrevistasPorGrado.filter((item) => item.archivado && !item.eliminando);
+  const filtradas = entrevistasPorGrado.filter(
+    (item) => item.estado !== "Borrador" && item.estado !== "No admitido" && !item.eliminando,
   );
   const barras = CONDICIONES.map((nombre) => ({
     nombre,
@@ -792,8 +793,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
       )}
       {admitidoReciente && vista === "lista" && <button type="button" className="primary-button" onClick={() => onAbrirEstudiante(admitidoReciente)}>Ver expediente en Estudiantes</button>}
       {vista === "lista" && activa && <EntrevistasEquipo revision={revisionEquipo}
-        salon={salon} salones={catalogoSalones.salones} errorSalones={catalogoSalones.error}
-        onSalon={valor => { setSalon(valor); setDetalleId(null); setPreviewId(null); }}
+        grado={gradoFiltro} onGrado={valor => { setGradoFiltro(valor); setDetalleId(null); setPreviewId(null); }}
         puedeDecidir={puedeDecidir} puedeBorrar={puedeDecidir}
         puedeClasificar={item => puedeEditarEntrevista(item) && !item.archivado && (item.estado === "Pendiente" || item.estado === "Sin seguimiento")}
         clasificar={item => controlClasificacion(item, "equipo")}
@@ -802,7 +802,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
         vistaPrevia={item => <VistaPreviaEntrevista datos={datosParaDocumento(item.datos)} firmas={item.firmas} />}
         onAbrirEstudiante={onAbrirEstudiante} />}
       {cargando && <p role="status">Consultando entrevistas guardadas…</p>}
-      {vista === "lista" && entrevistasPorSalon.some(item => item.estado === "Borrador" || item.eliminando || item.estado === "No admitido") && <section className="panel en-section"><h2>Guardados o eliminaciones pendientes</h2>{entrevistasPorSalon.filter(item => item.estado === "Borrador" || item.eliminando || item.estado === "No admitido").map(item => <div className="en-archive-row" key={item.id}><div><strong>{item.datos.nombre}</strong><small>{item.borradoMotivo === "rechazo" || item.estado === "No admitido" ? "Rechazo pendiente de terminar" : item.eliminando ? "Eliminación pendiente" : "Borrador guardado sin finalizar"}</small></div><div>{puedeDecidir && (item.borradoMotivo === "rechazo" || item.estado === "No admitido") && <button type="button" className="en-secondary en-danger" onClick={() => void completarRechazo(item)}>Completar rechazo</button>}{!item.eliminando && item.estado === "Borrador" && (item.creadoPor === perfil.auth_user_id || perfil.rol === "desarrollador") && <button type="button" className="en-secondary" onClick={() => void continuarBorrador(item)}>Continuar borrador</button>}{["superadministrador", "desarrollador"].includes(rolAdmision) && <button type="button" className="en-secondary en-danger" onClick={() => void borrar(item)}>{item.eliminando ? "Reintentar eliminación" : "Eliminar borrador"}</button>}</div></div>)}</section>}
+      {vista === "lista" && entrevistasPorGrado.some(item => item.estado === "Borrador" || item.eliminando || item.estado === "No admitido") && <section className="panel en-section"><h2>Guardados o eliminaciones pendientes</h2>{entrevistasPorGrado.filter(item => item.estado === "Borrador" || item.eliminando || item.estado === "No admitido").map(item => <div className="en-archive-row" key={item.id}><div><strong>{item.datos.nombre}</strong><small>{item.borradoMotivo === "rechazo" || item.estado === "No admitido" ? "Rechazo pendiente de terminar" : item.eliminando ? "Eliminación pendiente" : "Borrador guardado sin finalizar"}</small></div><div>{puedeDecidir && (item.borradoMotivo === "rechazo" || item.estado === "No admitido") && <button type="button" className="en-secondary en-danger" onClick={() => void completarRechazo(item)}>Completar rechazo</button>}{!item.eliminando && item.estado === "Borrador" && (item.creadoPor === perfil.auth_user_id || perfil.rol === "desarrollador") && <button type="button" className="en-secondary" onClick={() => void continuarBorrador(item)}>Continuar borrador</button>}{["superadministrador", "desarrollador"].includes(rolAdmision) && <button type="button" className="en-secondary en-danger" onClick={() => void borrar(item)}>{item.eliminando ? "Reintentar eliminación" : "Eliminar borrador"}</button>}</div></div>)}</section>}
       {vista === "lista" && (
         <>
           <section className="panel">
@@ -1198,32 +1198,31 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
           <label className="en-field">
             Seleccionar grado
             <select
-              value={gradoDashboard}
-              onChange={(event) => setGradoDashboard(event.target.value)}
+              value={gradoFiltro}
+              onChange={(event) => setGradoFiltro(event.target.value)}
             >
               <option value="">Todos los grados</option>
               {GRADOS.map((grado) => (
-                <option key={grado} value={grado}>
+                <option key={grado} value={codigoGrado(grado)}>
                   {grado}
                 </option>
               ))}
             </select>
           </label>
-          <SelectorSalon clase="en-field" salones={catalogoSalones.salones} error={catalogoSalones.error} valor={salon} onChange={setSalon} />
           <div className="en-grade-grid">
             {GRADOS.map((grado) => (
               <button
                 type="button"
                 key={grado}
                 className={`en-grade ${
-                  gradoDashboard === grado ? "selected" : ""
+                  gradoFiltro === codigoGrado(grado) ? "selected" : ""
                 }`}
-                onClick={() => setGradoDashboard(grado)}
+                onClick={() => setGradoFiltro(codigoGrado(grado))}
               >
                 <span>{grado}</span>
                 <strong>
                   {
-                    entrevistasPorSalon.filter((item) => item.estado !== "Borrador" && item.estado !== "No admitido" && !item.eliminando && item.datos.grado === grado)
+                    entrevistas.filter((item) => item.estado !== "Borrador" && item.estado !== "No admitido" && !item.eliminando && codigoGrado(item.datos.grado) === codigoGrado(grado))
                       .length
                   }
                 </strong>
@@ -1231,7 +1230,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
             ))}
           </div>
           <h3>
-            {gradoDashboard ? `Grado ${gradoDashboard}` : "Todos los grados"}
+            {gradoFiltro ? `Grado ${nombreGrado(gradoFiltro)}` : "Todos los grados"}
             {" · "}
             {filtradas.length} aspirantes
           </h3>
