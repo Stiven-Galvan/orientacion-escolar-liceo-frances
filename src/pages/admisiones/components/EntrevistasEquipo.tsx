@@ -1,3 +1,5 @@
+import SelectorSalon from "../../../components/SelectorSalon";
+import type { Salon } from "../../../lib/salones";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { supabase } from "../../../lib/supabase";
 import { convertirEntrevista, type EntrevistaGuardada } from "../../../lib/entrevistas";
@@ -9,10 +11,14 @@ type EntrevistaEquipo = EntrevistaGuardada & { responsable: string };
 type Panel = { id: string; tipo: "observaciones" | "vista-previa" };
 const TAMANO_PAGINA = 25;
 
-export default function EntrevistasEquipo({ revision, puedeDecidir, puedeBorrar, puedeClasificar,
+export default function EntrevistasEquipo({ revision, salon, salones, errorSalones, onSalon, puedeDecidir, puedeBorrar, puedeClasificar,
   clasificar, onDecidir, onBorrar, onDescargar, observaciones, vistaPrevia, onAbrirEstudiante,
 }: {
   revision: number;
+  salon: string;
+  salones: Salon[];
+  errorSalones: string;
+  onSalon: (salon: string) => void;
   puedeDecidir: boolean;
   puedeBorrar: boolean;
   puedeClasificar: (item: EntrevistaGuardada) => boolean;
@@ -32,7 +38,7 @@ export default function EntrevistasEquipo({ revision, puedeDecidir, puedeBorrar,
   const [detalle, setDetalle] = useState<{ clave: string; item?: EntrevistaGuardada; error?: string }>();
   const [descarga, setDescarga] = useState<string>();
   const [errorDescarga, setErrorDescarga] = useState("");
-  const clave = JSON.stringify([busqueda.trim(), pagina, revision, reintento]);
+  const clave = JSON.stringify([busqueda.trim(), salon, pagina, revision, reintento]);
   const claveDetalle = JSON.stringify([panel?.id, revision]);
   const idDetalle = panel?.id;
 
@@ -45,6 +51,7 @@ export default function EntrevistasEquipo({ revision, puedeDecidir, puedeBorrar,
         try {
           const { data, error } = await cliente.rpc("entrevistas_equipo_fichas", {
             p_busqueda: busqueda.trim(),
+            p_salon: salon || null,
             p_desde: pagina * TAMANO_PAGINA,
           }).abortSignal(solicitud.signal);
           if (error) throw error;
@@ -58,7 +65,7 @@ export default function EntrevistasEquipo({ revision, puedeDecidir, puedeBorrar,
       })();
     }, 200);
     return () => { clearTimeout(timer); solicitud.abort(); };
-  }, [busqueda, clave, pagina]);
+  }, [busqueda, clave, pagina, salon]);
 
   useEffect(() => {
     if (!idDetalle) return;
@@ -95,6 +102,9 @@ export default function EntrevistasEquipo({ revision, puedeDecidir, puedeBorrar,
         <input type="search" maxLength={150} placeholder="Nombre del aspirante o del orientador"
           value={busqueda} onChange={e => { setBusqueda(e.target.value); setPagina(0); setPanel(undefined); }} />
       </label>
+      <SelectorSalon clase="en-field" salones={salones} error={errorSalones} valor={salon} onChange={valor => {
+        onSalon(valor); setPagina(0); setPanel(undefined);
+      }} />
       {!supabase && <p role="alert">No hay conexión con Supabase.</p>}
       {supabase && !actual && <p role="status">Consultando entrevistas…</p>}
       {errorDescarga && <p role="alert">{errorDescarga}</p>}
@@ -113,7 +123,7 @@ export default function EntrevistasEquipo({ revision, puedeDecidir, puedeBorrar,
                 <tr>
                   <td>
                     <strong className={item.clasificacion ? `en-class-label en-class-name en-class-${item.clasificacion}` : undefined}>{item.datos.nombre}</strong>
-                    <small>Grado {item.datos.grado} · {item.datos.ingreso}</small>
+                    <small>Grado {item.datos.grado}{item.datos.grupo ? ` ${item.datos.grupo}` : ""} · {item.datos.ingreso}</small>
                     <small>{item.datos.fecha} · {item.responsable}</small>
                     {puedeBorrar && <button type="button" className="en-secondary en-danger" onClick={() => onBorrar(item)}>Eliminar entrevista</button>}
                     <BotonesDocumento onVistaPrevia={() => abrir(item.id, "vista-previa")} vistaPreviaId={vistaId}

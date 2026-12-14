@@ -1,3 +1,5 @@
+import SelectorSalon from "../../components/SelectorSalon";
+import { claveSalon, useSalonesAdmision } from "../../lib/salones";
 import { ClasificarAdmision } from "./clasificacion";
 import { escalaAdmision, type Clasificacion } from "./escalaAdmision";
 import "./clasificacion.css";
@@ -171,6 +173,8 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
   const [condiciones, setCondiciones] = useState<string[]>([]);
   const [fuente, setFuente] = useState(FUENTES[0]);
   const [revisionEquipo, setRevisionEquipo] = useState(0);
+  const [salon, setSalon] = useState("");
+  const catalogoSalones = useSalonesAdmision(activa, revisionEquipo);
   const [entrevistas, setEntrevistas] = useState<Entrevista[]>([]);
   const [borradorId, setBorradorId] = useState<string>(() => crypto.randomUUID());
   const [cargando, setCargando] = useState(true);
@@ -687,14 +691,15 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
     </>;
   }
 
-  const conSeguimiento = entrevistas.filter(
+  const entrevistasPorSalon = salon ? entrevistas.filter(item => claveSalon(item.datos.grado, item.datos.grupo) === salon) : entrevistas;
+  const conSeguimiento = entrevistasPorSalon.filter(
     (item) => !item.archivado && item.estado === "Pendiente" && !item.eliminando,
   );
-  const sinSeguimiento = entrevistas.filter(
+  const sinSeguimiento = entrevistasPorSalon.filter(
     (item) => !item.archivado && item.estado === "Sin seguimiento" && !item.eliminando,
   );
-  const archivadas = entrevistas.filter((item) => item.archivado && !item.eliminando);
-  const filtradas = entrevistas.filter(
+  const archivadas = entrevistasPorSalon.filter((item) => item.archivado && !item.eliminando);
+  const filtradas = entrevistasPorSalon.filter(
     (item) => item.estado !== "Borrador" && item.estado !== "No admitido" && !item.eliminando && (!gradoDashboard || item.datos.grado === gradoDashboard),
   );
   const barras = CONDICIONES.map((nombre) => ({
@@ -787,6 +792,8 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
       )}
       {admitidoReciente && vista === "lista" && <button type="button" className="primary-button" onClick={() => onAbrirEstudiante(admitidoReciente)}>Ver expediente en Estudiantes</button>}
       {vista === "lista" && activa && <EntrevistasEquipo revision={revisionEquipo}
+        salon={salon} salones={catalogoSalones.salones} errorSalones={catalogoSalones.error}
+        onSalon={valor => { setSalon(valor); setDetalleId(null); setPreviewId(null); }}
         puedeDecidir={puedeDecidir} puedeBorrar={puedeDecidir}
         puedeClasificar={item => puedeEditarEntrevista(item) && !item.archivado && (item.estado === "Pendiente" || item.estado === "Sin seguimiento")}
         clasificar={item => controlClasificacion(item, "equipo")}
@@ -795,7 +802,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
         vistaPrevia={item => <VistaPreviaEntrevista datos={datosParaDocumento(item.datos)} firmas={item.firmas} />}
         onAbrirEstudiante={onAbrirEstudiante} />}
       {cargando && <p role="status">Consultando entrevistas guardadas…</p>}
-      {vista === "lista" && entrevistas.some(item => item.estado === "Borrador" || item.eliminando || item.estado === "No admitido") && <section className="panel en-section"><h2>Guardados o eliminaciones pendientes</h2>{entrevistas.filter(item => item.estado === "Borrador" || item.eliminando || item.estado === "No admitido").map(item => <div className="en-archive-row" key={item.id}><div><strong>{item.datos.nombre}</strong><small>{item.borradoMotivo === "rechazo" || item.estado === "No admitido" ? "Rechazo pendiente de terminar" : item.eliminando ? "Eliminación pendiente" : "Borrador guardado sin finalizar"}</small></div><div>{puedeDecidir && (item.borradoMotivo === "rechazo" || item.estado === "No admitido") && <button type="button" className="en-secondary en-danger" onClick={() => void completarRechazo(item)}>Completar rechazo</button>}{!item.eliminando && item.estado === "Borrador" && (item.creadoPor === perfil.auth_user_id || perfil.rol === "desarrollador") && <button type="button" className="en-secondary" onClick={() => void continuarBorrador(item)}>Continuar borrador</button>}{["superadministrador", "desarrollador"].includes(rolAdmision) && <button type="button" className="en-secondary en-danger" onClick={() => void borrar(item)}>{item.eliminando ? "Reintentar eliminación" : "Eliminar borrador"}</button>}</div></div>)}</section>}
+      {vista === "lista" && entrevistasPorSalon.some(item => item.estado === "Borrador" || item.eliminando || item.estado === "No admitido") && <section className="panel en-section"><h2>Guardados o eliminaciones pendientes</h2>{entrevistasPorSalon.filter(item => item.estado === "Borrador" || item.eliminando || item.estado === "No admitido").map(item => <div className="en-archive-row" key={item.id}><div><strong>{item.datos.nombre}</strong><small>{item.borradoMotivo === "rechazo" || item.estado === "No admitido" ? "Rechazo pendiente de terminar" : item.eliminando ? "Eliminación pendiente" : "Borrador guardado sin finalizar"}</small></div><div>{puedeDecidir && (item.borradoMotivo === "rechazo" || item.estado === "No admitido") && <button type="button" className="en-secondary en-danger" onClick={() => void completarRechazo(item)}>Completar rechazo</button>}{!item.eliminando && item.estado === "Borrador" && (item.creadoPor === perfil.auth_user_id || perfil.rol === "desarrollador") && <button type="button" className="en-secondary" onClick={() => void continuarBorrador(item)}>Continuar borrador</button>}{["superadministrador", "desarrollador"].includes(rolAdmision) && <button type="button" className="en-secondary en-danger" onClick={() => void borrar(item)}>{item.eliminando ? "Reintentar eliminación" : "Eliminar borrador"}</button>}</div></div>)}</section>}
       {vista === "lista" && (
         <>
           <section className="panel">
@@ -832,7 +839,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
                             {item.datos.nombre}
                           </strong>
                           <small>
-                            Grado {item.datos.grado} · {item.datos.ingreso}
+                            Grado {item.datos.grado}{item.datos.grupo ? ` ${item.datos.grupo}` : ""} · {item.datos.ingreso}
                           </small>
                           <small>{item.datos.fecha}</small>
                           {["superadministrador", "desarrollador"].includes(rolAdmision) && <button type="button" className="en-secondary en-danger" onClick={() => void borrar(item)}>Eliminar entrevista</button>}
@@ -908,7 +915,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
                     <div>
                       <strong>{item.datos.nombre}</strong>
                       <small>
-                        Grado {item.datos.grado} · {item.datos.fecha}
+                        Grado {item.datos.grado}{item.datos.grupo ? ` ${item.datos.grupo}` : ""} · {item.datos.fecha}
                       </small>
                     </div>
                     <div>
@@ -958,7 +965,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
                   <div>
                     <strong>{item.datos.nombre}</strong>
                     <small>
-                      Grado {item.datos.grado} · {item.datos.fecha}
+                      Grado {item.datos.grado}{item.datos.grupo ? ` ${item.datos.grupo}` : ""} · {item.datos.fecha}
                     </small>
                   </div>
                   <div>
@@ -1202,6 +1209,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
               ))}
             </select>
           </label>
+          <SelectorSalon clase="en-field" salones={catalogoSalones.salones} error={catalogoSalones.error} valor={salon} onChange={setSalon} />
           <div className="en-grade-grid">
             {GRADOS.map((grado) => (
               <button
@@ -1215,7 +1223,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
                 <span>{grado}</span>
                 <strong>
                   {
-                    entrevistas.filter((item) => item.estado !== "Borrador" && item.estado !== "No admitido" && !item.eliminando && item.datos.grado === grado)
+                    entrevistasPorSalon.filter((item) => item.estado !== "Borrador" && item.estado !== "No admitido" && !item.eliminando && item.datos.grado === grado)
                       .length
                   }
                 </strong>
