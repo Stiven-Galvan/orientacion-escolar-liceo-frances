@@ -1,9 +1,7 @@
-import SelectorSalon from "../../../components/SelectorSalon";
-import type { Salon } from "../../../lib/salones";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { supabase } from "../../../lib/supabase";
 import { convertirEntrevista, type EntrevistaGuardada } from "../../../lib/entrevistas";
-import { mensajeError } from "../../estudiantes/modelos";
+import { GRADOS, mensajeError } from "../../estudiantes/modelos";
 import { escalaAdmision } from "../escalaAdmision";
 import BotonesDocumento from "./BotonesDocumento";
 
@@ -11,14 +9,12 @@ type EntrevistaEquipo = EntrevistaGuardada & { responsable: string };
 type Panel = { id: string; tipo: "observaciones" | "vista-previa" };
 const TAMANO_PAGINA = 25;
 
-export default function EntrevistasEquipo({ revision, salon, salones, errorSalones, onSalon, puedeDecidir, puedeBorrar, puedeClasificar,
+export default function EntrevistasEquipo({ revision, grado, onGrado, puedeDecidir, puedeBorrar, puedeClasificar,
   clasificar, onDecidir, onBorrar, onDescargar, observaciones, vistaPrevia, onAbrirEstudiante,
 }: {
   revision: number;
-  salon: string;
-  salones: Salon[];
-  errorSalones: string;
-  onSalon: (salon: string) => void;
+  grado: string;
+  onGrado: (grado: string) => void;
   puedeDecidir: boolean;
   puedeBorrar: boolean;
   puedeClasificar: (item: EntrevistaGuardada) => boolean;
@@ -38,7 +34,7 @@ export default function EntrevistasEquipo({ revision, salon, salones, errorSalon
   const [detalle, setDetalle] = useState<{ clave: string; item?: EntrevistaGuardada; error?: string }>();
   const [descarga, setDescarga] = useState<string>();
   const [errorDescarga, setErrorDescarga] = useState("");
-  const clave = JSON.stringify([busqueda.trim(), salon, pagina, revision, reintento]);
+  const clave = JSON.stringify([busqueda.trim(), grado, pagina, revision, reintento]);
   const claveDetalle = JSON.stringify([panel?.id, revision]);
   const idDetalle = panel?.id;
 
@@ -51,7 +47,7 @@ export default function EntrevistasEquipo({ revision, salon, salones, errorSalon
         try {
           const { data, error } = await cliente.rpc("entrevistas_equipo_fichas", {
             p_busqueda: busqueda.trim(),
-            p_salon: salon || null,
+            p_salon: grado || null,
             p_desde: pagina * TAMANO_PAGINA,
           }).abortSignal(solicitud.signal);
           if (error) throw error;
@@ -65,7 +61,7 @@ export default function EntrevistasEquipo({ revision, salon, salones, errorSalon
       })();
     }, 200);
     return () => { clearTimeout(timer); solicitud.abort(); };
-  }, [busqueda, clave, pagina, salon]);
+  }, [busqueda, clave, pagina, grado]);
 
   useEffect(() => {
     if (!idDetalle) return;
@@ -102,9 +98,15 @@ export default function EntrevistasEquipo({ revision, salon, salones, errorSalon
         <input type="search" maxLength={150} placeholder="Nombre del aspirante o del orientador"
           value={busqueda} onChange={e => { setBusqueda(e.target.value); setPagina(0); setPanel(undefined); }} />
       </label>
-      <SelectorSalon clase="en-field" salones={salones} error={errorSalones} valor={salon} onChange={valor => {
-        onSalon(valor); setPagina(0); setPanel(undefined);
-      }} />
+      <label className="en-field">
+        Grado
+        <select value={grado} onChange={evento => {
+          onGrado(evento.target.value); setPagina(0); setPanel(undefined);
+        }}>
+          <option value="">Todos los grados</option>
+          {GRADOS.map(({ valor, nombre }) => <option key={valor} value={valor}>{nombre}</option>)}
+        </select>
+      </label>
       {!supabase && <p role="alert">No hay conexión con Supabase.</p>}
       {supabase && !actual && <p role="status">Consultando entrevistas…</p>}
       {errorDescarga && <p role="alert">{errorDescarga}</p>}
