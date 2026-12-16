@@ -40,7 +40,7 @@ export default function FichaEstudiante({ onPendientes=sinPendientes,onAbrirRemi
       <dl className="estudiantes-datos"><div><dt>Nacimiento</dt><dd>{e.fecha_nacimiento ?? "Sin registrar"}</dd></div><div><dt>Estado</dt><dd>{e.estado}</dd></div><div><dt>Acudiente</dt><dd>{e.acudiente_nombre ?? "Sin registrar"}</dd></div><div><dt>Parentesco</dt><dd>{e.acudiente_parentesco ?? "Sin registrar"}</dd></div><div><dt>Teléfono</dt><dd>{e.acudiente_telefono ?? "Sin registrar"}</dd></div><div><dt>Correo</dt><dd>{e.acudiente_correo ?? "Sin registrar"}</dd></div></dl>
     </section>
     <section className="panel estudiantes-panel"><h2>Matrículas por año</h2>{ficha.matriculas.length ? <ul className="estudiantes-matriculas">{ficha.matriculas.map(m => <li key={m.id}><strong>{m.anio_lectivo}</strong><span>{nombreGrado(m.grado)}{m.seccion ? ` · Grupo ${m.seccion}` : " · Sin sección"}</span><button type="button" className="acceso-secundario" disabled={ocupado || e.eliminando} onClick={() => setMatriculaParaEditar(m)}>Cambiar curso</button>{puedeEliminar && <button type="button" className="personal-peligro" disabled={ocupado || e.eliminando} onClick={() => onEliminarMatricula(m.id)}>Eliminar matrícula</button>}</li>)}</ul> : <p>Sin matrícula registrada. Usa Editar ficha para asignar año y grado.</p>}</section>
-    {matriculaParaEditar && <CambiarCurso key={matriculaParaEditar.id} matricula={matriculaParaEditar}
+    {matriculaParaEditar && <CambiarCurso key={matriculaParaEditar.id} matricula={matriculaParaEditar} nombreEstudiante={e.nombre}
       onCancelar={() => setMatriculaParaEditar(null)} onGuardado={() => {
         setMatriculaParaEditar(null);
         onCursoGuardado();

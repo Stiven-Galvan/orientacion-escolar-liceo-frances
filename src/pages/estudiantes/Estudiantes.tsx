@@ -3,9 +3,10 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import type { Perfil, Rol } from "../../types/perfil";
 import { GRADOS, nombreGrado, mensajeError } from "./modelos";
-import type { Resumen, Ficha } from "./modelos";
+import type { Resumen, Ficha, Matricula } from "./modelos";
 import FormularioEstudiante from "./FormularioEstudiante";
 import FichaEstudiante from "./FichaEstudiante";
+import CambiarCurso from "./CambiarCurso";
 import MisEstudiantes from "./MisEstudiantes";
 import CompromisoPrivado from "./CompromisoPrivado";
 import type { Clasificacion } from "../admisiones/escalaAdmision";
@@ -33,6 +34,7 @@ export default function Estudiantes({ perfil, rolVista, onPendientes, abrirId, r
   const [clasificacionElegida, setClasificacionElegida] = useState<Clasificacion | "">("");
   const [estudianteAbierto, setEstudianteAbierto] = useState<string | null>(null);
   const [ficha, setFicha] = useState<Ficha | null>(null);
+  const [cambioDeCurso, setCambioDeCurso] = useState<{ nombre: string; matricula: Matricula } | null>(null);
   const [cargando, setCargando] = useState(true);
   const [abriendo, setAbriendo] = useState(false);
   const [refrescar, setRefrescar] = useState(0);
@@ -93,6 +95,22 @@ export default function Estudiantes({ perfil, rolVista, onPendientes, abrirId, r
     setVista("lista"); setRefrescar(valor => valor + 1); void abrirFicha(id, true);
   }
 
+  async function prepararCambioDeCurso(estudiante: Resumen) {
+    if (!supabase || abriendo || estudiante.eliminando || estudiante.anio_lectivo === null) return;
+    setAbriendo(true); setError(""); setMensaje("");
+    try {
+      const { data, error: fallo } = await supabase.rpc("ficha_estudiante", { p_id: estudiante.id });
+      if (fallo) throw fallo;
+      const detalle = data as Ficha | null;
+      const matricula = detalle?.matriculas.find(item => item.anio_lectivo === estudiante.anio_lectivo);
+      if (!detalle || detalle.estudiante.eliminando || !matricula) {
+        throw new Error("La matrícula de ese año ya no está disponible. Actualiza el listado.");
+      }
+      setCambioDeCurso({ nombre: detalle.estudiante.nombre, matricula });
+    } catch (fallo) { setError(mensajeError(fallo)); }
+    finally { setAbriendo(false); }
+  }
+
   async function clasificarEstudiante(estudiante: Resumen) {
     if (!supabase || abriendo || estudiante.eliminando) return;
     setError(""); setMensaje(""); setAbriendo(true);
@@ -139,6 +157,13 @@ export default function Estudiantes({ perfil, rolVista, onPendientes, abrirId, r
     {(error || errorLista) && <p role="alert" className="estudiantes-error">{error || errorLista}</p>}
     {mensaje && <p role="status" className="estudiantes-exito">{mensaje}</p>}
     {abriendo && <p role="status">Procesando solicitud…</p>}
+    {cambioDeCurso && <CambiarCurso matricula={cambioDeCurso.matricula} nombreEstudiante={cambioDeCurso.nombre}
+      onCancelar={() => setCambioDeCurso(null)}
+      onGuardado={() => {
+        setCambioDeCurso(null);
+        setMensaje(`Curso actualizado para ${cambioDeCurso.nombre}.`);
+        setRefrescar(valor => valor + 1);
+      }} />}
     {vista === "nuevo" || vista === "editar" ? <FormularioEstudiante key={vista === "editar" ? `editar-${ficha?.estudiante.id}-${ficha?.estudiante.version}` : "nuevo"} ficha={vista === "editar" ? ficha ?? undefined : undefined} onPendientes={onPendientes} onCancelar={() => setVista(ficha && vista === "editar" ? "ficha" : "lista")} onGuardado={guardado} />
     : vista === "ficha" && ficha ? <FichaEstudiante onPendientes={onPendientes} onAbrirRemision={onAbrirRemision} perfil={perfil} ficha={ficha} ocupado={abriendo} puedeEliminar={puedeEliminar} onEliminarEstudiante={() => void borrarRegistro("estudiante", ficha.estudiante.id, ficha.estudiante.nombre)} onEliminarMatricula={id => void borrarRegistro("matricula", id)} onEditar={() => { setMensaje(""); setVista("editar"); }} onVolver={() => { setVista("lista"); setMensaje(""); }} onActualizar={() => void abrirFicha(ficha.estudiante.id)}
       onCursoGuardado={() => {
@@ -189,6 +214,9 @@ export default function Estudiantes({ perfil, rolVista, onPendientes, abrirId, r
                   <td>
                     <div className="estudiantes-acciones">
                       <button type="button" className="acceso-secundario" disabled={abriendo} onClick={() => { setMensaje(""); void abrirFicha(e.id); }}>Ver ficha</button>
+                      {e.anio_lectivo !== null && !e.eliminando && <button type="button" className="acceso-secundario"
+                        disabled={abriendo} aria-label={`Cambiar curso de ${e.nombre}`}
+                        onClick={() => void prepararCambioDeCurso(e)}>Cambiar curso</button>}
                       {!e.eliminando && <button type="button" className="acceso-secundario" aria-expanded={estudianteAbierto === e.id}
                         onClick={() => setEstudianteAbierto(actual => actual === e.id ? null : e.id)}>
                         {estudianteAbierto === e.id ? "Cerrar recomendación" : "Ver recomendación"}
