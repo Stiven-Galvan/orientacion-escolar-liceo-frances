@@ -161,7 +161,7 @@ export default function Seguimiento({ perfil, rolVista, estudianteId, onAbrirEst
 
   return <section className="panel oc-section">
     <header className="oc-heading">
-      {estudianteId ? <h2>Seguimiento del expediente</h2> : <h1>{coord ? "Seguimiento de remisiones" : admin ? "Casos de Orientación" : "Mis casos de Orientación"}</h1>}
+      {estudianteId ? <h2>Seguimiento del expediente</h2> : <h1>{coord ? "Seguimiento de remisiones" : admin ? "Casos de Orientación" : "Seguimiento de mis casos"}</h1>}
       <button type="button" className="rm-button" disabled={ocupado} onClick={() => { setReferencia(new Date()); setRevision(valor => valor + 1); }}>Actualizar</button>
     </header>
     {error && <p className="rm-error" role="alert">{error}</p>}
