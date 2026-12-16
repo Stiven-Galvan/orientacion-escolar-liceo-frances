@@ -9,7 +9,7 @@ import FichaEstudiante from "./FichaEstudiante";
 import CambiarCurso from "./CambiarCurso";
 import MisEstudiantes from "./MisEstudiantes";
 import CompromisoPrivado from "./CompromisoPrivado";
-import type { Clasificacion } from "../admisiones/escalaAdmision";
+import { escalaAdmision, type Clasificacion } from "../admisiones/escalaAdmision";
 import "../admisiones/clasificacion.css";
 import { eliminarRegistro } from "../../lib/eliminaciones";
 import "./Estudiantes.css";
@@ -22,6 +22,8 @@ const clasificacionesEstudiante: Record<Clasificacion, string> = {
   rojo: "Seguimiento prioritario",
 };
 
+type ClasificacionFicha = { clasificacion: Clasificacion | null; clasificacion_origen: "admision" | "manual" | null };
+
 type Props = { perfil: Perfil; rolVista: Rol; onPendientes: (valor: boolean) => void; abrirId?: string | null; remisionId?:string|null; onCancelarRemision?:()=>void; onRemisionRegistrada?:()=>void; onAbrirRemision?:(id:string)=>void };
 export default function Estudiantes({ perfil, rolVista, onPendientes, abrirId, remisionId, onCancelarRemision, onRemisionRegistrada, onAbrirRemision }: Props) {
   const permitido = ["orientador", "superadministrador", "desarrollador"].includes(perfil.rol) && rolVista !== "docente";
@@ -29,7 +31,7 @@ export default function Estudiantes({ perfil, rolVista, onPendientes, abrirId, r
   const [filtros, setFiltros] = useState({ busqueda: "", anio: "", grado: "", estado: "", pagina: 1 });
   const [listado, setListado] = useState<{ estudiantes: Resumen[]; total: number }>({ estudiantes: [], total: 0 });
   const puedeEliminar = ["superadministrador", "desarrollador"].includes(perfil.rol);
-  const [clasificaciones, setClasificaciones] = useState<Record<string, Clasificacion | null>>({});
+  const [clasificaciones, setClasificaciones] = useState<Record<string, ClasificacionFicha>>({});
   const [editandoClasificacion, setEditandoClasificacion] = useState<string | null>(null);
   const [clasificacionElegida, setClasificacionElegida] = useState<Clasificacion | "">("");
   const [estudianteAbierto, setEstudianteAbierto] = useState<string | null>(null);
@@ -56,10 +58,10 @@ export default function Estudiantes({ perfil, rolVista, onPendientes, abrirId, r
           const ids = nuevaLista.estudiantes.map(estudiante => estudiante.id);
           if (ids.length) {
             const { data: seguimiento, error: errorSeguimiento } = await cliente.from("estudiantes_seguimiento_privado")
-              .select("estudiante_id,clasificacion").in("estudiante_id", ids).abortSignal(controller.signal);
+              .select("estudiante_id,clasificacion,clasificacion_origen").in("estudiante_id", ids).abortSignal(controller.signal);
             if (controller.signal.aborted) return;
             if (errorSeguimiento) setErrorLista(mensajeError(errorSeguimiento));
-            setClasificaciones(Object.fromEntries((seguimiento ?? []).map(item => [item.estudiante_id, item.clasificacion])));
+            setClasificaciones(Object.fromEntries((seguimiento ?? []).map(({ estudiante_id, ...clasificacion }) => [estudiante_id, clasificacion as ClasificacionFicha])));
           } else setClasificaciones({});
           setListado(nuevaLista);
         } catch (fallo) { if (!controller.signal.aborted) { setListado({ estudiantes: [], total: 0 }); setErrorLista(mensajeError(fallo)); } }
@@ -116,10 +118,10 @@ export default function Estudiantes({ perfil, rolVista, onPendientes, abrirId, r
     setError(""); setMensaje(""); setAbriendo(true);
     try {
       const { error } = await supabase.from("estudiantes_seguimiento_privado").upsert({
-        estudiante_id: estudiante.id, clasificacion: clasificacionElegida || null,
+        estudiante_id: estudiante.id, clasificacion: clasificacionElegida || null, clasificacion_origen: "manual",
       });
       if (error) throw error;
-      setClasificaciones(prev => ({ ...prev, [estudiante.id]: clasificacionElegida || null }));
+      setClasificaciones(prev => ({ ...prev, [estudiante.id]: { clasificacion: clasificacionElegida || null, clasificacion_origen: "manual" } }));
       setEditandoClasificacion(null);
       setMensaje("Clasificación interna guardada.");
     } catch (fallo) { setError(mensajeError(fallo)); }
@@ -187,7 +189,10 @@ export default function Estudiantes({ perfil, rolVista, onPendientes, abrirId, r
               <thead><tr><th scope="col">Estudiante</th><th scope="col">Documento</th><th scope="col">Matrícula</th>
                 <th scope="col">Estado</th><th scope="col">Clasificación interna</th><th scope="col">Acciones</th></tr></thead>
               <tbody>{listado.estudiantes.map(e => {
-                const clasificacion = clasificaciones[e.id];
+                const item = clasificaciones[e.id];
+                const clasificacion = item?.clasificacion;
+                const etiqueta = clasificacion && (item.clasificacion_origen === "admision"
+                  ? escalaAdmision[clasificacion][0] : clasificacionesEstudiante[clasificacion]);
                 return <tr key={e.id}>
                   <td><strong>{e.nombre}</strong>{e.eliminando && <span className="estudiantes-insignia">Eliminación pendiente</span>}{e.es_prueba && <span className="estudiantes-insignia">Prueba</span>}</td>
                   <td>{e.tipo_documento ? `${e.tipo_documento} · ${e.numero_documento}` : "Sin registrar"}</td>
@@ -195,7 +200,7 @@ export default function Estudiantes({ perfil, rolVista, onPendientes, abrirId, r
                   <td>{e.estado}</td>
                   <td>
                     <span className={clasificacion ? `en-class-label en-class-${clasificacion}` : undefined}>
-                      {clasificacion ? clasificacionesEstudiante[clasificacion] : "Sin clasificación"}
+                      {etiqueta ?? "Sin clasificación"}
                     </span>
                     {editandoClasificacion === e.id ? <div className="estudiantes-acciones">
                       <label>Clasificación de {e.nombre}
