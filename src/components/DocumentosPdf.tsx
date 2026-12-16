@@ -78,7 +78,7 @@ export default function DocumentosPdf({ bucket, carpeta, titulo, descripcion, pu
       }
     }
     setAvisos(fallos);
-    if (esProtocolo) setSeleccionados(pendientes);
+    if (esProtocolo && !reemplazo) setSeleccionados(pendientes);
     if (guardados) {
       setMensaje(reemplazo ? "PDF reemplazado." : guardados === 1 ? "Se guardó 1 PDF." : `Se guardaron ${guardados} PDF.`);
       setRevisar(valor => valor + 1);
@@ -125,7 +125,7 @@ export default function DocumentosPdf({ bucket, carpeta, titulo, descripcion, pu
 
   function accionesArchivo(item: DocumentoPdf) {
     return <>
-        {puedeSubir && escanear && permisos && (!permisos.solo_propios || permisos.propios.includes(item.objeto)) && <label className="documentos-pdf-carga">Reemplazar PDF
+        {puedeSubir && permisos && (!permisos.solo_propios || permisos.propios.includes(item.objeto)) && <label className="documentos-pdf-carga">Reemplazar PDF
           <input type="file" accept="application/pdf,.pdf" disabled={cargando || Boolean(borrando)} aria-label={`Reemplazar ${item.nombre}`}
             onChange={evento => {
               const archivo = evento.target.files?.[0];

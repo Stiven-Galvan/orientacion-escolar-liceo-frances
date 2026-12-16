@@ -96,8 +96,8 @@ export async function subirPdf(bucket: string, carpeta: string, archivo: File, r
   onProgreso?.(100);
 }
 
-async function subirPorPartes(bucket: string, objeto: string, archivo: File, reemplazar: boolean,
-  onProgreso?: (porcentaje: number) => void) {
+export async function subirPorPartes(bucket: string, objeto: string, archivo: File, reemplazar: boolean,
+  onProgreso?: (porcentaje: number) => void, tipo = "application/pdf") {
   if (!supabase) throw new Error("Falta configurar Supabase");
   const { data, error } = await supabase.auth.getSession();
   if (error || !data.session) throw new Error("Vuelve a ingresar para subir el archivo.");
@@ -114,7 +114,7 @@ async function subirPorPartes(bucket: string, objeto: string, archivo: File, ree
         apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
         "x-upsert": String(reemplazar),
       },
-      metadata: { bucketName: bucket, objectName: objeto, contentType: "application/pdf", cacheControl: "0" },
+      metadata: { bucketName: bucket, objectName: objeto, contentType: tipo, cacheControl: "0" },
       onProgress: (enviados, total) => onProgreso?.(Math.round(enviados * 100 / total)),
       onError: reject,
       onSuccess: () => resolve(),

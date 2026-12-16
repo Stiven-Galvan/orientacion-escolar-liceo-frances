@@ -1,4 +1,6 @@
 import InicioPorRol from "./components/InicioPorRol";
+import IndicadorComunicaciones from "./pages/mensajes/IndicadorComunicaciones";
+import Comunicaciones from "./pages/mensajes/Comunicaciones";
 import BuzonRemisiones from "./pages/remisiones/BuzonRemisiones";
 import NotificacionesPiar from "./pages/piar/NotificacionesPiar";
 import { lazy, Suspense, useState } from "react";
@@ -184,6 +186,7 @@ function EspacioTrabajo({ perfil }: { perfil: Perfil }) {
               <span className="account-role">{nombresRol[perfil.rol]}</span>
             </div>
             <BuzonRemisiones compacto onAbrir={abrirRemision}/>
+            <IndicadorComunicaciones usuario={perfil.auth_user_id} onAbrir={() => navegar("buzon")} />
             <NotificacionesPiar perfil={perfil} onAbrir={id => { if (hayCambios && !window.confirm("Hay cambios sin guardar. ¿Descartarlos y abrir la novedad PIAR?")) return; setHayCambios(false); setPiarParaAbrir(id); setActiveModule("piar"); }} />
             <BotonSalir />
             {esDesarrollador && (
@@ -236,7 +239,7 @@ function EspacioTrabajo({ perfil }: { perfil: Perfil }) {
           ) : moduloSeguro === "remisiones" ? (
             ["orientador","superadministrador","desarrollador"].includes(rolVista)?<CentroRemisiones key={`${remisionParaAbrir??"lista"}:${revisionRemision}`} abrirId={remisionParaAbrir} perfil={perfil} rolVista={rolVista} onPendientes={setHayCambios} onCrear={crearDesdeRemision} onAbrirEstudiante={id=>navegar("estudiantes",id)}/>:<Remisiones key={`${remisionParaAbrir??"lista"}:${revisionRemision}`} abrirId={remisionParaAbrir} perfil={perfil} rolVista={rolVista} onPendientes={setHayCambios} onCrear={crearDesdeRemision} onAbrirEstudiante={id=>navegar("estudiantes",id)}/>
           ) : moduloSeguro === "buzon" ? (
-            <BuzonRemisiones onAbrir={abrirRemision}/>
+            <Comunicaciones key={perfil.auth_user_id} perfil={perfil} remisiones={<BuzonRemisiones onAbrir={abrirRemision}/>}/>
           ) : moduloSeguro === "pap" ? (
             <Pap perfil={perfil} onPendientes={setHayCambios}/>
           ) : moduloSeguro === "procesos-autonomos" ? (

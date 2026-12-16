@@ -1,1 +1,30 @@
-.ir-root{color:#294735;max-width:1400px;margin:auto;--ir-acento:#2d654d}.ir-docente{--ir-acento:#405f79}.ir-coordinacion_academica,.ir-coordinacion_convivencial{--ir-acento:#6a603d}.ir-superadministrador,.ir-desarrollador{--ir-acento:#3b5e4b}.ir-heading{display:flex;align-items:start;justify-content:space-between;gap:24px;margin-bottom:26px}.ir-root .ir-ceja{font-size:11px;letter-spacing:.13em;text-transform:uppercase;font-weight:750;color:var(--ir-acento);margin:0 0 10px}.ir-heading h1{font-size:clamp(25px,3vw,36px);letter-spacing:-.03em;margin:0 0 14px}.ir-heading p{max-width:750px;font-size:14px;color:#6c806e;line-height:1.7}.ir-fecha{font-size:12px;color:#738671;line-height:1.7}.ir-destacado{border:1px solid #d5e2d1;background:linear-gradient(120deg,#eaf1e5,#f5f7ef);padding:30px;border-radius:16px;margin-bottom:30px}.ir-destacado h2{font-size:24px;margin:0 0 12px;letter-spacing:-.025em}.ir-destacado p{font-size:14px;line-height:1.8;color:#647b61;max-width:850px}.ir-destacado button{font:inherit;font-size:13px;background:var(--ir-acento);border:0;border-radius:8px;padding:13px 20px;color:#fff;cursor:pointer;margin-top:8px}.ir-cabecera{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:18px}.ir-cabecera h2{font-size:18px;margin:0}.ir-cabecera>span{font-size:11px;color:#7f8e78}.ir-accesos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.ir-accesos>button{font:inherit;text-align:left;background:#fff;border:1px solid #dce6d6;padding:24px;border-radius:12px;color:#2e4c37;cursor:pointer}.ir-accesos>button:hover{border-color:var(--ir-acento);background:#f7faf3}.ir-accesos strong{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px}.ir-accesos p{font-size:12px;line-height:1.8;color:#73856e;margin:14px 0 0}.ir-root button:focus-visible{outline:3px solid #b49e61;outline-offset:3px}@media(max-width:1000px){.ir-accesos{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:650px){.ir-heading,.ir-cabecera{flex-direction:column;gap:10px}.ir-accesos{grid-template-columns:1fr}.ir-destacado{padding:22px}.ir-destacado h2{font-size:21px}}
+.ir-root { max-width:1400px; margin:auto; color:#1b382d; --ir-acento:#205541; --ir-fondo:#e8f1e9; }
+.ir-docente { --ir-acento:#254f67; --ir-fondo:#e8f0f4; }
+.ir-coordinacion_academica,.ir-coordinacion_convivencial { --ir-acento:#614638; --ir-fondo:#f1e8de; }
+.ir-heading { display:flex; justify-content:space-between; align-items:end; gap:1rem; margin:0 0 1.5rem; }
+.ir-ceja { margin:0 0 .75rem; font-size:.75rem; font-weight:700; color:var(--ir-acento); letter-spacing:.08em; text-transform:uppercase; }
+.ir-heading h1 { margin:0; font-size:clamp(1.65rem,3.4vw,2.55rem); letter-spacing:-.045em; }
+.ir-fecha { text-transform:capitalize; background:#fff; border:1px solid #dce5dd; color:#425a4c; border-radius:2rem; padding:.55rem .8rem; font-size:.81rem; flex-shrink:0; }
+.ir-resumen { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(290px,1fr); gap:1rem; }
+.ir-destacado { position:relative; isolation:isolate; overflow:hidden; display:grid; align-items:center; padding:clamp(1.6rem,3vw,2.75rem); border-radius:1.25rem; background:var(--ir-acento); color:white; min-height:252px; }
+.ir-destacado h2 { font-size:clamp(1.55rem,3vw,2.3rem); letter-spacing:-.035em; max-width:24ch; margin:0 0 .8rem; }
+.ir-destacado p { color:#f0f5f2; line-height:1.55; max-width:42ch; }
+.ir-destacado button { display:inline-flex; gap:.7rem; background:white; color:var(--ir-acento); border:0; border-radius:.6rem; padding:.7rem .95rem; margin-top:1.2rem; font-weight:700; }
+.ir-ilustracion { position:absolute; z-index:-1; right:-1.25rem; bottom:-2rem; color:#fff3; font-size:12rem; line-height:1; }
+.ir-actividad { background:#fff; border:1px solid #dce5dd; border-radius:1.25rem; padding:1.2rem; }
+.ir-actividad header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.65rem; margin-bottom:.75rem; }
+.ir-actividad h2,.ir-cabecera h2 { margin:0; font-size:1.08rem; }
+.ir-actividad button { color:var(--ir-acento); background:var(--ir-fondo); border:0; border-radius:.5rem; padding:.45rem .65rem; font-size:.8rem; font-weight:700; }
+.ir-actividad ol { list-style:none; padding:0; margin:0; }
+.ir-actividad li,.ir-actividad p { font-size:.82rem; line-height:1.4; }
+.ir-actividad li { padding:.55rem 0; border-top:1px solid #e9efea; }
+.ir-actividad time { margin-top:.2rem; display:block; color:#52665a; font-size:.73rem; }
+.ir-cabecera { margin:1.65rem 0 .75rem; }
+.ir-accesos { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.85rem; }
+.ir-accesos button { color:inherit; border:1px solid #dce5dd; background:#fff; text-align:left; border-radius:.9rem; padding:1rem; }
+.ir-accesos button:hover { border-color:var(--ir-acento); }
+.ir-icono { display:grid; place-items:center; width:2.25rem; height:2.25rem; background:var(--ir-fondo); color:var(--ir-acento); border-radius:.6rem; font-size:1.12rem; margin-bottom:.7rem; }
+.ir-accesos strong { display:flex; justify-content:space-between; align-items:start; gap:.5rem; }
+.ir-accesos p { margin:.35rem 0 0; font-size:.83rem; color:#4e6656; line-height:1.5; }
+@media(max-width:950px) { .ir-resumen { grid-template-columns:1fr; } .ir-accesos { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:560px) { .ir-heading { align-items:start; flex-direction:column; } .ir-accesos { grid-template-columns:1fr; } }
