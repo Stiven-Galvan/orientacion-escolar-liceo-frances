@@ -55,3 +55,14 @@
 .compromiso-privado-campo select,
 .compromiso-privado-campo textarea { width: 100%; }
 .compromiso-privado-motivo { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.estudiantes-dialogo-curso {
+  width: min(31rem, calc(100vw - 2rem));
+  padding: clamp(1.15rem, 4vw, 1.8rem);
+  border: 1px solid #c9dad1;
+  border-radius: 1rem;
+  color: #213f33;
+  background: white;
+}
+.estudiantes-dialogo-curso::backdrop { background: #162b2ab3; }
+.estudiantes-dialogo-curso select { margin: .35rem 0 .15rem; }

@@ -6,6 +6,7 @@ export const GRADOS = [
 ];
 export const DOCUMENTOS = ["TI", "RC", "CC", "CE", "PPT", "PAS", "OTRO"];
 export const nombreGrado = (grado: string | null) => GRADOS.find(item => item.valor === grado)?.nombre ?? "Sin grado";
+export const etiquetaCurso = (grado: string, seccion: string) => [nombreGrado(grado), seccion].filter(Boolean).join(" ");
 export const fechaColombia = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Bogota", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 export const anioActual = () => Number(fechaColombia().slice(0, 4));
 export type Resumen = {
