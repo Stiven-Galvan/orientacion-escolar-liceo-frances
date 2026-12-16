@@ -4,8 +4,9 @@ import { supabase } from "../../lib/supabase";
 import { etiquetaCurso, mensajeError, type Matricula } from "./modelos";
 import SelectorCurso from "./SelectorCurso";
 
-export default function CambiarCurso({ matricula, onCancelar, onGuardado }: {
+export default function CambiarCurso({ matricula, nombreEstudiante, onCancelar, onGuardado }: {
   matricula: Matricula;
+  nombreEstudiante: string;
   onCancelar: () => void;
   onGuardado: () => void;
 }) {
@@ -38,7 +39,7 @@ export default function CambiarCurso({ matricula, onCancelar, onGuardado }: {
   return <dialog ref={dialogo} className="estudiantes-dialogo-curso" aria-labelledby="titulo-cambiar-curso"
     onCancel={evento => { evento.preventDefault(); if (!ocupado) onCancelar(); }}>
     <form className="estudiantes-formulario" onSubmit={guardar}>
-      <h2 id="titulo-cambiar-curso">Cambiar curso</h2>
+      <h2 id="titulo-cambiar-curso">Cambiar curso de {nombreEstudiante}</h2>
       <p>Curso actual · {etiquetaCurso(matricula.grado, matricula.seccion)} · {matricula.anio_lectivo}</p>
       <SelectorCurso anio={matricula.anio_lectivo} cursoId={curso} onChange={setCurso} ocupado={ocupado} />
       {error && <p role="alert" className="estudiantes-error">{error}</p>}
