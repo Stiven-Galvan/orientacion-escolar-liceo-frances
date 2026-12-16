@@ -407,3 +407,19 @@
   touch-action: none;
   user-select: none;
 }
+
+.en-dialogo-admision {
+  width: min(31rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: clamp(1.15rem, 4vw, 1.8rem);
+  border: 1px solid #c9dad1;
+  border-radius: 1rem;
+  color: #213f33;
+  background: white;
+  box-shadow: 0 18px 55px #122c3055;
+}
+.en-dialogo-admision::backdrop { background: #162b2ab3; }
+.en-dialogo-admision form { display: grid; gap: .9rem; }
+.en-dialogo-admision h2 { margin: 0; overflow-wrap: anywhere; }
+.en-dialogo-admision label { display: grid; gap: .45rem; font-weight: 600; }
+.en-dialogo-admision select { padding: .65rem; border: 1px solid #b6c8bf; border-radius: .55rem; color: inherit; background: white; }
