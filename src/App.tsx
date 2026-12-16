@@ -119,8 +119,7 @@ function EspacioTrabajo({ perfil }: { perfil: Perfil }) {
   const modulosVisibles = permitidos.flatMap(id => {
     const module = modules.find(m => m.id === id);
     if (!module || id === "remisiones-especiales") return [];
-    const name = id === "seguimiento" && rolVista === "orientador" ? "Mis casos"
-      : id === "remisiones" && rolVista.startsWith("coordinacion_") ? "Solicitudes de remisión"
+    const name = id === "remisiones" && rolVista.startsWith("coordinacion_") ? "Solicitudes de remisión"
       : id === "estudiantes" && rolVista === "docente" ? "Mis estudiantes"
       : id === "remisiones" && rolVista === "docente" ? "Mis remisiones" : module.name;
     return [{ ...module, name }];
