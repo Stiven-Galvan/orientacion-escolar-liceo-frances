@@ -156,8 +156,8 @@ function permiteArchivar(entrevista: Entrevista) {
     (!entrevista.soporteProfesional || entrevista.firmas?.adjunto === "tarjeta_profesional")
   );
 }
-type Props = { perfil: Perfil; rolVista: Rol; activa: boolean; onAbrirEstudiante: (id: string) => void; onPendientes: (valor: boolean) => void };
-export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEstudiante, onPendientes }: Props) {
+type Props = { perfil: Perfil; rolVista: Rol; activa: boolean; onAbrirEstudiante: (id: string) => void; onAdmitido: (id: string, mensaje: string) => void; onPendientes: (valor: boolean) => void };
+export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEstudiante, onAdmitido, onPendientes }: Props) {
   const vistaDelegada = perfil.rol === "desarrollador" && (rolVista === "orientador" || rolVista === "superadministrador")
     ? rolVista : undefined;
   const vistaOperacion = vistaDelegada ?? (perfil.rol === "desarrollador" ? "superadministrador" : undefined);
@@ -182,7 +182,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
   const [cargando, setCargando] = useState(true);
   const [admisionPendiente, setAdmisionPendiente] = useState<Entrevista | null>(null);
   const [salonAdmision, setSalonAdmision] = useState("");
-  const [admitidoReciente, setAdmitidoReciente] = useState<string | null>(null);
+  const dialogoAdmision = useRef<HTMLDialogElement>(null);
   const [firmas, setFirmas] = useState<Firmas | null>(null);
   const [soporteProfesional, setSoporteProfesional] = useState<File | null>(
     null,
@@ -196,6 +196,10 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
   const [ocupado, setOcupado] = useState(false);
   const operacion = useRef(false);
   const formularioAbierto = vista === "entrevista" || vista === "firmas" || vista === "adicionales";
+  useEffect(() => {
+    const dialogo = dialogoAdmision.current;
+    if (activa && admisionPendiente && dialogo && !dialogo.open) dialogo.showModal();
+  }, [activa, admisionPendiente]);
   useEffect(() => {
     onPendientes(activa && (formularioAbierto || ocupado));
     return () => onPendientes(false);
@@ -265,7 +269,6 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
   function nuevaEntrevista() {
     setHermano(null);
     setClasificacion("");
-    setAdmitidoReciente(null);
     setBorradorId(crypto.randomUUID());
     setDatos(datosIniciales(perfil.nombre));
     setNotas("");
@@ -429,6 +432,8 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
     if (item.eliminando || item.archivado || item.estado !== "Pendiente") return;
     if (estado === "Admitido" && Number(item.datos.ingreso) === 2027 && salon === undefined) {
       const grupo = item.datos.grupo?.trim().toUpperCase();
+      setError("");
+      setMensaje("");
       setSalonAdmision(grupo === "A" || grupo === "B" ? grupo : "");
       setAdmisionPendiente(item);
       return;
@@ -444,11 +449,13 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
         if (!window.confirm(`Ya existe ${fila.nombre_existente} con ese documento. ¿Vincular la entrevista conservando la ficha y la matrícula existentes?`)) return;
         fila = await operarEntrevista("decidir", id, { estado, version: item.version, confirmar_existente: true, ...(salon === undefined ? {} : { salon_admision: salon }) }, vistaOperacion);
       }
+      if (typeof fila.estudiante_id !== "string" || !fila.estudiante_id) {
+        throw new Error("La admisión no devolvió una ficha. Actualiza el listado antes de volver a intentarlo.");
+      }
       setEntrevistas(prev => prev.filter(e => e.id !== item.id)); setDetalleId(null); setPreviewId(null);
       setAdmisionPendiente(null);
-      setAdmitidoReciente(String(fila.estudiante_id));
       const proceso = item.clasificacion === "morado" ? " Se activó el PIAR." : item.clasificacion === "azul" ? " Se abrió el caso en Seguimiento." : "";
-      setMensaje("Admitido: el expediente quedó en Estudiantes." + proceso);
+      onAdmitido(fila.estudiante_id, `${item.datos.nombre} quedó en Estudiantes.${proceso}`);
     } catch (fallo) { setError(mensajeError(fallo)); await actualizar(); }
     finally { operacion.current = false; setOcupado(false); setRevisionEquipo(valor => valor + 1); }
   }
@@ -724,18 +731,30 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
     : false;
   return (
     <section className="new-students">
-      {admisionPendiente && <section className="panel en-section" aria-labelledby="admitir-salon">
-        <h2 id="admitir-salon">Confirmar el ingreso de {admisionPendiente.datos.nombre}</h2>
-        <p>{admisionPendiente.datos.grado} · Año lectivo 2027</p>
-        {salonDoble ? <label>Salón de ingreso<select value={salonAdmision} disabled={ocupado} onChange={e => setSalonAdmision(e.target.value)}>
-          <option value="">Selecciona A o B</option><option value="A">A</option><option value="B">B</option>
-        </select></label> : <p>Este grado tiene un único salón.</p>}
-        <div className="en-actions">
-          <button type="button" className="primary-button" disabled={ocupado || (salonDoble && !salonAdmision)}
-            onClick={() => void decidir(admisionPendiente, "Admitido", salonDoble ? salonAdmision : "")}>Admitir y matricular</button>
-          <button type="button" className="en-secondary" disabled={ocupado} onClick={() => setAdmisionPendiente(null)}>Cancelar</button>
-        </div>
-      </section>}
+      {activa && admisionPendiente && <dialog ref={dialogoAdmision} className="en-dialogo-admision"
+        aria-labelledby="admitir-salon" onCancel={evento => {
+          evento.preventDefault();
+          if (!ocupado) setAdmisionPendiente(null);
+        }}>
+        <form onSubmit={evento => {
+          evento.preventDefault();
+          void decidir(admisionPendiente, "Admitido", salonDoble ? salonAdmision : "");
+        }}>
+          <h2 id="admitir-salon">Admitir a {admisionPendiente.datos.nombre}</h2>
+          <p>{admisionPendiente.datos.grado} · Año lectivo {admisionPendiente.datos.ingreso}</p>
+          {admisionPendiente.clasificacion && <p>Clasificación: {escalaAdmision[admisionPendiente.clasificacion][0]}</p>}
+          {salonDoble ? <label>Salón de ingreso<select required value={salonAdmision} disabled={ocupado}
+            onChange={e => setSalonAdmision(e.target.value)}>
+            <option value="">Selecciona A o B</option><option value="A">A</option><option value="B">B</option>
+          </select></label> : <p>Este grado tiene un único salón.</p>}
+          {error && <p role="alert" className="en-error">{error}</p>}
+          {ocupado && <p role="status">Guardando admisión y matrícula…</p>}
+          <div className="en-actions">
+            <button type="submit" className="primary-button" disabled={ocupado || (salonDoble && !salonAdmision)}>Admitir y matricular</button>
+            <button type="button" className="en-secondary" disabled={ocupado} onClick={() => setAdmisionPendiente(null)}>Cancelar</button>
+          </div>
+        </form>
+      </dialog>}
       <fieldset disabled={ocupado} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       {ocupado && <p className="en-message" role="status">Guardando admisión y matrícula en Supabase…</p>}
       <div className="page-heading">
@@ -816,7 +835,6 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
           {error}
         </p>
       )}
-      {admitidoReciente && vista === "lista" && <button type="button" className="primary-button" onClick={() => onAbrirEstudiante(admitidoReciente)}>Ver expediente en Estudiantes</button>}
       {vista === "lista" && activa && <EntrevistasEquipo revision={revisionEquipo}
         grado={gradoFiltro} onGrado={valor => { setGradoFiltro(valor); setDetalleId(null); setPreviewId(null); }}
         puedeDecidir={puedeDecidir} puedeBorrar={puedeDecidir}

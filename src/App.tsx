@@ -91,10 +91,19 @@ function EspacioTrabajo({ perfil }: { perfil: Perfil }) {
   const [remisionParaCrear,setRemisionParaCrear]=useState<string|null>(null);
   const [hayCambios, setHayCambios] = useState(false);
   const [estudianteParaAbrir, setEstudianteParaAbrir] = useState<string | null>(null);
+  const [avisoAdmision, setAvisoAdmision] = useState("");
+  function abrirAdmisionGuardada(id: string, mensaje: string) {
+    setHayCambios(false);
+    setEstudianteParaAbrir(id);
+    setRemisionParaCrear(null);
+    setAvisoAdmision(mensaje);
+    setActiveModule("estudiantes");
+  }
   function navegar(destino: string, estudianteId?: string) {
     if (!modulosPorRol[rolVista].includes(destino) || destino === activeModule) return;
     if (hayCambios && !window.confirm(activeModule === "admisiones" ? "La entrevista aún no se ha terminado. Puedes volver para terminarla. Guarda antes de recargar. ¿Cambiar de apartado?" : "Hay cambios del formulario sin guardar. ¿Salir y descartarlos?")) return;
     setHayCambios(false);
+    setAvisoAdmision("");
     if (destino === "estudiantes") {setEstudianteParaAbrir(estudianteId ?? null);setRemisionParaCrear(null);}
     if(destino === "remisiones")setRemisionParaAbrir(null);
     if (destino === "piar") setPiarParaAbrir(null);
@@ -207,6 +216,7 @@ function EspacioTrabajo({ perfil }: { perfil: Perfil }) {
           </div>
         </header>
         <main className="main-content">
+          {moduloSeguro === "estudiantes" && avisoAdmision && <p role="status" className="en-message">{avisoAdmision}</p>}
           {esDesarrollador && (
             <div className="developer-notice" role="status">
               <strong>Vista: {nombresRol[rolVista]}.</strong>{" "}
@@ -219,7 +229,7 @@ function EspacioTrabajo({ perfil }: { perfil: Perfil }) {
             <div hidden={moduloSeguro !== "admisiones"} style={{ display: moduloSeguro === "admisiones" ? "block" : "none" }}>
               <ErrorModulo>
                 <Suspense fallback={<p role="status">Cargando Admisiones…</p>}>
-                  <EstudiantesNuevos key={rolVista} perfil={perfil} rolVista={rolVista} activa={moduloSeguro === "admisiones"} onPendientes={setHayCambios} onAbrirEstudiante={id => navegar("estudiantes", id)} />
+                  <EstudiantesNuevos key={rolVista} perfil={perfil} rolVista={rolVista} activa={moduloSeguro === "admisiones"} onAdmitido={abrirAdmisionGuardada} onPendientes={setHayCambios} onAbrirEstudiante={id => navegar("estudiantes", id)} />
                 </Suspense>
               </ErrorModulo>
             </div>
