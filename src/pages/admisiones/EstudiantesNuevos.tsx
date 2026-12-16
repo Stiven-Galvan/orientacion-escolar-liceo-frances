@@ -180,6 +180,8 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
   const [entrevistas, setEntrevistas] = useState<Entrevista[]>([]);
   const [borradorId, setBorradorId] = useState<string>(() => crypto.randomUUID());
   const [cargando, setCargando] = useState(true);
+  const [admisionPendiente, setAdmisionPendiente] = useState<Entrevista | null>(null);
+  const [salonAdmision, setSalonAdmision] = useState("");
   const [admitidoReciente, setAdmitidoReciente] = useState<string | null>(null);
   const [firmas, setFirmas] = useState<Firmas | null>(null);
   const [soporteProfesional, setSoporteProfesional] = useState<File | null>(
@@ -421,24 +423,32 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
       setOcupado(false);
     }
   }
-  async function decidir(item: Entrevista, estado: "Admitido" | "No admitido") {
+  async function decidir(item: Entrevista, estado: "Admitido" | "No admitido", salon?: string) {
     if (!puedeDecidir || operacion.current) return;
     const id = item.id;
     if (item.eliminando || item.archivado || item.estado !== "Pendiente") return;
-    if (!window.confirm(estado === "No admitido" ? `¿No admitir a ${item.datos.nombre}? Se eliminarán su entrevista, firmas, clasificación y soporte. Esta acción no crea ni elimina una ficha de estudiante ya existente.` : `¿Admitir a ${item.datos.nombre}? Su expediente pasará a Estudiantes y saldrá de este listado.`)) return;
+    if (estado === "Admitido" && Number(item.datos.ingreso) === 2027 && salon === undefined) {
+      const grupo = item.datos.grupo?.trim().toUpperCase();
+      setSalonAdmision(grupo === "A" || grupo === "B" ? grupo : "");
+      setAdmisionPendiente(item);
+      return;
+    }
+    if (salon === undefined && !window.confirm(estado === "No admitido" ? `¿No admitir a ${item.datos.nombre}? Se eliminarán su entrevista, firmas, clasificación y soporte. Esta acción no crea ni elimina una ficha de estudiante ya existente.` : `¿Admitir a ${item.datos.nombre}? Su expediente pasará a Estudiantes y saldrá de este listado.`)) return;
     operacion.current = true; setOcupado(true); setError(""); setMensaje("");
     try {
       if (estado === "No admitido") {
         await rechazarEntrevista(item, vistaOperacion); setEntrevistas(prev => prev.filter(e => e.id !== item.id)); setDetalleId(null); setPreviewId(null); setMensaje("Aspirante no admitido: su entrevista, firmas y soportes se eliminaron."); return;
       }
-      let fila = await operarEntrevista("decidir", id, { estado, version: item.version, confirmar_existente: false }, vistaOperacion);
+      let fila = await operarEntrevista("decidir", id, { estado, version: item.version, confirmar_existente: false, ...(salon === undefined ? {} : { salon_admision: salon }) }, vistaOperacion);
       if (fila.requiere_confirmacion) {
         if (!window.confirm(`Ya existe ${fila.nombre_existente} con ese documento. ¿Vincular la entrevista conservando la ficha y la matrícula existentes?`)) return;
-        fila = await operarEntrevista("decidir", id, { estado, version: item.version, confirmar_existente: true }, vistaOperacion);
+        fila = await operarEntrevista("decidir", id, { estado, version: item.version, confirmar_existente: true, ...(salon === undefined ? {} : { salon_admision: salon }) }, vistaOperacion);
       }
       setEntrevistas(prev => prev.filter(e => e.id !== item.id)); setDetalleId(null); setPreviewId(null);
+      setAdmisionPendiente(null);
       setAdmitidoReciente(String(fila.estudiante_id));
-      setMensaje("Admitido: el expediente completo está en Estudiantes y ya no aparece en Estudiantes nuevos.");
+      const proceso = item.clasificacion === "morado" ? " Se activó el PIAR." : item.clasificacion === "azul" ? " Se abrió el caso en Seguimiento." : "";
+      setMensaje("Admitido: el expediente quedó en Estudiantes." + proceso);
     } catch (fallo) { setError(mensajeError(fallo)); await actualizar(); }
     finally { operacion.current = false; setOcupado(false); setRevisionEquipo(valor => valor + 1); }
   }
@@ -709,8 +719,23 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
       .length,
   }));
   const maximo = Math.max(1, ...barras.map((item) => item.cantidad));
+  const salonDoble = admisionPendiente
+    ? /^(k[ií]nder|transici[oó]n|[1-6]|9)$/.test(admisionPendiente.datos.grado.trim().toLowerCase().replace(/[.°º]+$/, ""))
+    : false;
   return (
     <section className="new-students">
+      {admisionPendiente && <section className="panel en-section" aria-labelledby="admitir-salon">
+        <h2 id="admitir-salon">Confirmar el ingreso de {admisionPendiente.datos.nombre}</h2>
+        <p>{admisionPendiente.datos.grado} · Año lectivo 2027</p>
+        {salonDoble ? <label>Salón de ingreso<select value={salonAdmision} disabled={ocupado} onChange={e => setSalonAdmision(e.target.value)}>
+          <option value="">Selecciona A o B</option><option value="A">A</option><option value="B">B</option>
+        </select></label> : <p>Este grado tiene un único salón.</p>}
+        <div className="en-actions">
+          <button type="button" className="primary-button" disabled={ocupado || (salonDoble && !salonAdmision)}
+            onClick={() => void decidir(admisionPendiente, "Admitido", salonDoble ? salonAdmision : "")}>Admitir y matricular</button>
+          <button type="button" className="en-secondary" disabled={ocupado} onClick={() => setAdmisionPendiente(null)}>Cancelar</button>
+        </div>
+      </section>}
       <fieldset disabled={ocupado} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       {ocupado && <p className="en-message" role="status">Guardando admisión y matrícula en Supabase…</p>}
       <div className="page-heading">

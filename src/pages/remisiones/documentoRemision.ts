@@ -1,4 +1,3 @@
-import { aplicarPlantillaInstitucional } from '../../lib/documentosInstitucionales';
 import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, rgb } from 'pdf-lib';
 import type { PDFPage } from 'pdf-lib';
@@ -14,36 +13,35 @@ export async function pdfRemision(d:DetalleRemision):Promise<Blob>{
  function caja(p:PDFPage,texto:string,x:number,top:number,w:number,h:number,titulo:string,size=9){const filas=lineas(texto||'No registrado',w,size);const paso=size*1.3;const capacidad=Math.max(1,Math.floor(h/paso));let visibles=filas;if(filas.length>capacidad){visibles=filas.slice(0,Math.max(0,capacidad-1));visibles.push('Ver continuación en anexo');anexos.push({titulo,lineas:lineas(texto,500,10)});}visibles.forEach((l,i)=>p.drawText(l,{x,y:792-top-size-i*paso,size,font,color:rgb(.08,.15,.12)}));}
  const p1=pdf.getPages()[0],p2=pdf.getPages()[1];
  if(r.origen==='coordinacion'){
-  p1.drawRectangle({x:329,y:792-157,width:230,height:12,color:rgb(1,1,1)});
-  p1.drawText('Coordinación que remite:',{x:330,y:792-154,size:8,font:bold});
-  p2.drawRectangle({x:89,y:792-635,width:139,height:15,color:rgb(1,1,1)});
-  caja(p2,'No aplica firma docente',91,624,135,12,'Origen de la remisión',7);
+  p1.drawRectangle({x:329,y:792-173,width:229,height:12,color:rgb(1,1,1)});
+  p1.drawText('Coordinación que remite:',{x:330,y:792-171,size:8,font:bold});
  }
-
  if(r.origen==='desarrollador'){
-  p1.drawRectangle({x:329,y:792-157,width:230,height:12,color:rgb(1,1,1)});
-  p1.drawText('Desarrollador que remite:',{x:330,y:792-154,size:8,font:bold});
-  p2.drawRectangle({x:89,y:792-635,width:139,height:15,color:rgb(1,1,1)});
-  caja(p2,'Firma del desarrollador',91,624,135,12,'Autor de la remisión',7);
+  p1.drawRectangle({x:329,y:792-173,width:229,height:12,color:rgb(1,1,1)});
+  p1.drawText('Desarrollador que remite:',{x:330,y:792-171,size:8,font:bold});
  }
- caja(p1,fechaRemision(r.enviado_en),90,158,228,14,'Fecha de remisión',8);
- caja(p1,r.docente_nombre,330,158,228,14,'Docente que remite',8);
- caja(p1,r.datos.nombre,90,232,230,19,'Nombre del estudiante');
- caja(p1,`${nombreGrado(r.grado)} ${r.seccion} · ${r.anio_lectivo}`,330,232,119,19,'Curso',8);
- caja(p1,r.datos.edad,458,232,102,19,'Edad');
- caja(p1,`${r.datos.tipo_documento} ${r.datos.documento}`,90,268,230,17,'Identificación');
- caja(p1,r.datos.eps,330,268,119,17,'EPS',8);
- caja(p1,r.datos.reprobo,458,278,102,8,'¿Reprobó el año anterior?',6);
- caja(p1,r.datos.acudiente,90,303,230,17,'Acudiente',8);
- caja(p1,r.datos.telefono1,330,303,119,17,'Teléfono 1',8);
- caja(p1,r.datos.telefono2||'No registrado',458,303,102,17,'Teléfono 2',8);
- caja(p1,r.datos.motivo,92,383,427,227,'Motivo de la remisión',10);
- caja(p2,r.datos.riesgos,92,119,427,145,'Factores de riesgo',10);
- caja(p2,r.datos.estrategias,92,335,427,156,'Estrategias pedagógicas',10);
- async function firma(f:FirmaPiar,x:number,top:number,w:number){if(!f?.imagen)return;const img=await pdf.embedPng(f.imagen);const dimensions=img.scaleToFit(w,30);p2.drawImage(img,{x,y:792-top-dimensions.height,width:dimensions.width,height:dimensions.height});caja(p2,f.nombre,x,top+32,w,18,'Nombre de quien firma',7);caja(p2,'Doc. '+f.documento,x,top+51,w,9,'Documento de quien firma',6);}
- await firma(r.firma_docente,91,565,135);await firma(r.firma_coordinacion,238,565,135);
- caja(p2,r.recibido_en?fechaRemision(r.recibido_en):'Pendiente',385,590,135,12,'Recibido por orientación',7);
- if(r.firma_orientacion?.imagen){const img=await pdf.embedPng(r.firma_orientacion.imagen);const dim=img.scaleToFit(125,18);p2.drawImage(img,{x:386,y:792-604-dim.height,width:dim.width,height:dim.height});caja(p2,r.firma_orientacion.nombre,385,624,135,16,'Orientador que recibe',6);}
+ if(r.origen !== 'docente'){
+  p2.drawRectangle({x:89,y:792-670,width:137,height:14,color:rgb(1,1,1)});
+  caja(p2,r.origen === 'coordinacion' ? 'Firma de Coordinación' : 'Firma del desarrollador',91,659,133,11,'Autor de la remisión',7);
+ }
+ caja(p1,fechaRemision(r.enviado_en),90,175,228,13,'Fecha de remisión',8);
+ caja(p1,r.docente_nombre,330,175,228,13,'Docente que remite',8);
+ caja(p1,r.datos.nombre,90,258,230,17,'Nombre del estudiante');
+ caja(p1,`${nombreGrado(r.grado)} ${r.seccion} · ${r.anio_lectivo}`,331,258,119,17,'Curso',8);
+ caja(p1,r.datos.edad,458,258,102,17,'Edad');
+ caja(p1,`${r.datos.tipo_documento} ${r.datos.documento}`,90,300,230,17,'Identificación');
+ caja(p1,r.datos.eps,331,300,119,17,'EPS',8);
+ caja(p1,r.datos.reprobo,458,306,102,9,'¿Reprobó el año anterior?',6);
+ caja(p1,r.datos.acudiente,90,340,230,17,'Acudiente',8);
+ caja(p1,r.datos.telefono1,331,340,119,17,'Teléfono 1',8);
+ caja(p1,r.datos.telefono2||'No registrado',458,340,102,17,'Teléfono 2',8);
+ caja(p1,r.datos.motivo,92,430,427,224,'Motivo de la remisión',10);
+ caja(p2,r.datos.riesgos,92,199,427,134,'Factores de riesgo',10);
+ caja(p2,r.datos.estrategias,92,425,427,134,'Estrategias pedagógicas',10);
+ async function firma(f:FirmaPiar,x:number,top:number){if(!f?.imagen)return;const img=await pdf.embedPng(f.imagen);const dim=img.scaleToFit(125,25);p2.drawImage(img,{x,y:792-top-dim.height,width:dim.width,height:dim.height});caja(p2,f.nombre,x,top+27,130,10,'Nombre de quien firma',7);caja(p2,'Doc. '+f.documento,x,top+39,130,9,'Documento de quien firma',6);}
+ await firma(r.origen==='coordinacion' ? r.firma_coordinacion : r.firma_docente,90,598);
+ await firma(r.firma_orientacion,237,598);
+ caja(p2,r.recibido_en?fechaRemision(r.recibido_en):'Pendiente',385,623,132,20,'Recibido por orientación',8);
  const control=[`Origen: ${r.origen==='desarrollador'?'Desarrollador':r.origen==='coordinacion'?'Coordinación':'Docente'}`,`Estado: ${ESTADOS_REMISION[r.estado]}`,`Destino: ${r.origen==='coordinacion'?'Orientación escolar':DESTINOS[r.destino]}`,`Identificador: ${r.id}`,`Enviada: ${fechaRemision(r.enviado_en)}`,`Decisión de coordinación: ${fechaRemision(r.decidido_en)}`,`Coordinación: ${r.coordinador_nombre??'Pendiente'}`,`Recibida por: ${r.orientador_nombre??'Pendiente'}`,`Recepción de orientación: ${fechaRemision(r.recibido_en)}`];
  if(r.motivo_rechazo)control.push('Motivo del rechazo: '+r.motivo_rechazo);
  control.push('Adjuntos: '+(d.adjuntos.length?d.adjuntos.map(a=>a.nombre).join('; '):'Sin adjuntos'));
@@ -52,5 +50,5 @@ export async function pdfRemision(d:DetalleRemision):Promise<Blob>{
  let pagina:PDFPage|null=null;let y=0;
  function nuevaPagina(){const p=pdf.addPage([612,792]);p.drawText('LICEO FRANCÉS JEAN DU PLESSIS',{x:50,y:748,size:13,font:bold,color:rgb(.34,.45,.36)});p.drawText(limpiar('Anexo al formato de remisión · '+r.datos.nombre.slice(0,60)),{x:50,y:729,size:9,font});p.drawLine({start:{x:50,y:715},end:{x:562,y:715},thickness:.5,color:rgb(.75,.8,.75)});p.drawText('Página '+pdf.getPageCount(),{x:515,y:30,size:9,font});pagina=p;y=690;}
  for(const anexo of anexos){if(!pagina||y<125)nuevaPagina();pagina!.drawText(anexo.titulo,{x:50,y,size:12,font:bold});y-=24;for(const l of anexo.lineas){if(y<55)nuevaPagina();pagina!.drawText(l,{x:50,y,size:10,font});y-=14;}y-=25;}
- pdf.setTitle('Remisión escolar · '+r.datos.nombre);pdf.setAuthor('Liceo Francés Jean Du Plessis');return aplicarPlantillaInstitucional(pdf,{titulo:'Remisión a orientación escolar',version:r.version,superior:(i)=>i<2?682:710,inferior:(i)=>i<2?125:50,rotulo:(i)=>i===1?'FACTORES DE RIESGO (Describa detalladamente los factores de riesgo que inciden en la problemática del estudiante en los ámbitos grupales e individual):':undefined,nota:'Firmas electrónicas vinculadas al registro y su historial; sin certificación digital.'});
+ pdf.setTitle('Remisión escolar · '+r.datos.nombre);pdf.setAuthor('Liceo Francés Jean Du Plessis');return new Blob([new Uint8Array(await pdf.save())],{type:'application/pdf'});
 }

@@ -1,0 +1,33 @@
+.comunicaciones { --com-linea:#dce6df; --com-verde:#235648; --com-suave:#edf5ef; }
+.com-tabs { display:flex; flex-wrap:wrap; gap:.5rem; margin:0 0 1rem; }
+.com-tabs button,.com-contactos button { border:1px solid var(--com-linea); background:white; color:inherit; border-radius:.6rem; padding:.7rem .9rem; }
+.com-tabs button[aria-pressed=true],.com-contactos button[aria-pressed=true] { color:var(--com-verde); background:var(--com-suave); border-color:#9fbbaa; }
+.com-tabs b { margin-left:.35rem; padding:.15rem .38rem; border-radius:1rem; background:var(--com-verde); color:white; }
+.com-chat { display:grid; grid-template-columns:minmax(190px, 270px) minmax(0,1fr); min-height:480px; overflow:hidden; }
+.com-contactos { border-right:1px solid var(--com-linea); padding:.85rem; display:flex; flex-direction:column; gap:.45rem; max-height:660px; overflow:auto; }
+.com-contactos label { display:grid; gap:.4rem; margin-bottom:.3rem; font-size:.86rem; }
+.com-contactos input,.com-conversacion textarea { width:100%; border:1px solid var(--com-linea); border-radius:.55rem; padding:.65rem; background:white; color:inherit; }
+.com-contactos button { display:flex; justify-content:space-between; align-items:center; text-align:left; }
+.com-contactos small { display:block; opacity:.8; margin-top:.15rem; }
+.com-punto { width:.6rem; height:.6rem; border-radius:50%; background:#23765b; flex:none; }
+.com-conversacion { display:flex; flex-direction:column; min-width:0; }
+.com-conversacion header,.com-conversacion form,.com-vacio { padding:1rem; }
+.com-conversacion header { border-bottom:1px solid var(--com-linea); }
+.com-conversacion header h2,.com-actividad h2 { font-size:1.04rem; }
+.com-conversacion header p { font-size:.83rem; margin-top:.3rem; }
+.com-mensajes { list-style:none; padding:1rem; margin:0; height:355px; overflow:auto; display:flex; flex-direction:column; align-items:flex-start; gap:.65rem; }
+.com-mensajes li { border-radius:.7rem; background:#f4f6f4; padding:.6rem .8rem; max-width:85%; overflow-wrap:anywhere; }
+.com-mensajes li.com-propio { align-self:flex-end; background:var(--com-suave); }
+.com-mensajes p { white-space:pre-wrap; }
+.com-mensajes time,.com-actividad time { font-size:.76rem; color:#4f675a; display:block; margin-top:.3rem; }
+.com-conversacion form { display:flex; border-top:1px solid var(--com-linea); gap:.65rem; align-items:center; margin-top:auto; }
+.com-actividad { padding:1.2rem; }
+.com-actividad header { display:flex; flex-wrap:wrap; gap:.7rem; align-items:center; justify-content:space-between; }
+.com-actividad ol { margin:1rem 0 0; list-style:none; padding:0; }
+.com-actividad li { padding:.85rem 0; border-top:1px solid var(--com-linea); }
+@media(max-width:640px) {
+  .com-chat { grid-template-columns:1fr; }
+  .com-contactos { max-height:190px; border-right:0; border-bottom:1px solid var(--com-linea); }
+}
+.com-indicador { display:inline-flex; align-items:center; gap:.35rem; white-space:nowrap; }
+.com-indicador b { display:inline-block; min-width:1.2rem; padding:.06rem .25rem; border-radius:1rem; background:#235648; color:white; text-align:center; font-size:.72rem; }

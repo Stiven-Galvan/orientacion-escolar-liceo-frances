@@ -39,7 +39,7 @@ export default function Protocolos({ perfil, rolVista }: { perfil: Perfil; rolVi
 
     <DocumentosPdf bucket={BUCKET_PROTOCOLOS} carpeta="biblioteca" titulo="Biblioteca de protocolos"
       descripcion="Consulta los PDF publicados por el equipo de Orientación." puedeSubir={puedeSubir} buscar
-      renderArchivo={(archivo, acciones) => <ProtocoloArchivado archivo={archivo} acciones={acciones} />} />
+      renderArchivo={(archivo, acciones) => <ProtocoloArchivado key={archivo.fecha ?? archivo.objeto} archivo={archivo} acciones={acciones} />} />
 
     <TarjetaProtocolo titulo={titulo} portada={`${base}protocolos/portada-estrategias-docentes.jpg`}
       etiqueta="GUÍA INSTITUCIONAL" distintivo="2026"
