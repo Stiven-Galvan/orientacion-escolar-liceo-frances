@@ -1,3 +1,4 @@
+import SelectorCurso from "../estudiantes/SelectorCurso";
 import { ClasificarAdmision } from "./clasificacion";
 import { escalaAdmision, type Clasificacion } from "./escalaAdmision";
 import "./clasificacion.css";
@@ -181,7 +182,7 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
   const [borradorId, setBorradorId] = useState<string>(() => crypto.randomUUID());
   const [cargando, setCargando] = useState(true);
   const [admisionPendiente, setAdmisionPendiente] = useState<Entrevista | null>(null);
-  const [salonAdmision, setSalonAdmision] = useState("");
+  const [cursoAdmision, setCursoAdmision] = useState("");
   const dialogoAdmision = useRef<HTMLDialogElement>(null);
   const [firmas, setFirmas] = useState<Firmas | null>(null);
   const [soporteProfesional, setSoporteProfesional] = useState<File | null>(
@@ -426,28 +427,27 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
       setOcupado(false);
     }
   }
-  async function decidir(item: Entrevista, estado: "Admitido" | "No admitido", salon?: string) {
+  async function decidir(item: Entrevista, estado: "Admitido" | "No admitido", curso?: string) {
     if (!puedeDecidir || operacion.current) return;
     const id = item.id;
     if (item.eliminando || item.archivado || item.estado !== "Pendiente") return;
-    if (estado === "Admitido" && Number(item.datos.ingreso) === 2027 && salon === undefined) {
-      const grupo = item.datos.grupo?.trim().toUpperCase();
+    if (estado === "Admitido" && curso === undefined) {
       setError("");
       setMensaje("");
-      setSalonAdmision(grupo === "A" || grupo === "B" ? grupo : "");
+      setCursoAdmision("");
       setAdmisionPendiente(item);
       return;
     }
-    if (salon === undefined && !window.confirm(estado === "No admitido" ? `¿No admitir a ${item.datos.nombre}? Se eliminarán su entrevista, firmas, clasificación y soporte. Esta acción no crea ni elimina una ficha de estudiante ya existente.` : `¿Admitir a ${item.datos.nombre}? Su expediente pasará a Estudiantes y saldrá de este listado.`)) return;
+    if (estado === "No admitido" && !window.confirm(`¿No admitir a ${item.datos.nombre}? Se eliminarán su entrevista, firmas, clasificación y soporte. Esta acción no crea ni elimina una ficha de estudiante ya existente.`)) return;
     operacion.current = true; setOcupado(true); setError(""); setMensaje("");
     try {
       if (estado === "No admitido") {
         await rechazarEntrevista(item, vistaOperacion); setEntrevistas(prev => prev.filter(e => e.id !== item.id)); setDetalleId(null); setPreviewId(null); setMensaje("Aspirante no admitido: su entrevista, firmas y soportes se eliminaron."); return;
       }
-      let fila = await operarEntrevista("decidir", id, { estado, version: item.version, confirmar_existente: false, ...(salon === undefined ? {} : { salon_admision: salon }) }, vistaOperacion);
+      let fila = await operarEntrevista("decidir", id, { estado, version: item.version, confirmar_existente: false, curso_admision: curso }, vistaOperacion);
       if (fila.requiere_confirmacion) {
-        if (!window.confirm(`Ya existe ${fila.nombre_existente} con ese documento. ¿Vincular la entrevista conservando la ficha y la matrícula existentes?`)) return;
-        fila = await operarEntrevista("decidir", id, { estado, version: item.version, confirmar_existente: true, ...(salon === undefined ? {} : { salon_admision: salon }) }, vistaOperacion);
+        if (!window.confirm(`Ya existe ${fila.nombre_existente} con ese documento. ¿Vincular la entrevista a su ficha y asignar el curso seleccionado para ese año?`)) return;
+        fila = await operarEntrevista("decidir", id, { estado, version: item.version, confirmar_existente: true, curso_admision: curso }, vistaOperacion);
       }
       if (typeof fila.estudiante_id !== "string" || !fila.estudiante_id) {
         throw new Error("La admisión no devolvió una ficha. Actualiza el listado antes de volver a intentarlo.");
@@ -726,9 +726,6 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
       .length,
   }));
   const maximo = Math.max(1, ...barras.map((item) => item.cantidad));
-  const salonDoble = admisionPendiente
-    ? /^(k[ií]nder|transici[oó]n|[1-6]|9)$/.test(admisionPendiente.datos.grado.trim().toLowerCase().replace(/[.°º]+$/, ""))
-    : false;
   return (
     <section className="new-students">
       {activa && admisionPendiente && <dialog ref={dialogoAdmision} className="en-dialogo-admision"
@@ -738,19 +735,17 @@ export default function EstudiantesNuevos({ perfil, rolVista, activa, onAbrirEst
         }}>
         <form onSubmit={evento => {
           evento.preventDefault();
-          void decidir(admisionPendiente, "Admitido", salonDoble ? salonAdmision : "");
+          void decidir(admisionPendiente, "Admitido", cursoAdmision);
         }}>
           <h2 id="admitir-salon">Admitir a {admisionPendiente.datos.nombre}</h2>
-          <p>{admisionPendiente.datos.grado} · Año lectivo {admisionPendiente.datos.ingreso}</p>
+          <p>Grado solicitado: {admisionPendiente.datos.grado} · Año lectivo {admisionPendiente.datos.ingreso}</p>
           {admisionPendiente.clasificacion && <p>Clasificación: {escalaAdmision[admisionPendiente.clasificacion][0]}</p>}
-          {salonDoble ? <label>Salón de ingreso<select required value={salonAdmision} disabled={ocupado}
-            onChange={e => setSalonAdmision(e.target.value)}>
-            <option value="">Selecciona A o B</option><option value="A">A</option><option value="B">B</option>
-          </select></label> : <p>Este grado tiene un único salón.</p>}
+          <SelectorCurso key={admisionPendiente.id} anio={Number(admisionPendiente.datos.ingreso)}
+            cursoId={cursoAdmision} onChange={setCursoAdmision} ocupado={ocupado} />
           {error && <p role="alert" className="en-error">{error}</p>}
           {ocupado && <p role="status">Guardando admisión y matrícula…</p>}
           <div className="en-actions">
-            <button type="submit" className="primary-button" disabled={ocupado || (salonDoble && !salonAdmision)}>Admitir y matricular</button>
+            <button type="submit" className="primary-button" disabled={ocupado || !cursoAdmision}>Admitir y matricular</button>
             <button type="button" className="en-secondary" disabled={ocupado} onClick={() => setAdmisionPendiente(null)}>Cancelar</button>
           </div>
         </form>

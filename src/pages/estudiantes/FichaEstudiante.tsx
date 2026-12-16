@@ -1,3 +1,6 @@
+import { useState } from "react";
+import CambiarCurso from "./CambiarCurso";
+import type { Matricula } from "./modelos";
 import DocumentosPdf from "../../components/DocumentosPdf";
 import { BUCKET_DOCUMENTOS_ESTUDIANTE } from "../../lib/archivosPdf";
 import Seguimiento from "../seguimiento/Seguimiento";
@@ -27,7 +30,8 @@ function cambios(evento: Evento) {
   return Object.entries(etiquetas).filter(([clave]) => evento.accion === "INSERT" ? evento.nuevo?.[clave] != null : JSON.stringify(evento.anterior?.[clave]) !== JSON.stringify(evento.nuevo?.[clave])).map(([clave, etiqueta]) => `${etiqueta}: ${evento.accion === "UPDATE" ? `${mostrar(evento.anterior?.[clave])} → ` : ""}${mostrar(evento.nuevo?.[clave])}`);
 }
 const sinPendientes=()=>{};
-export default function FichaEstudiante({ onPendientes=sinPendientes,onAbrirRemision, perfil, ficha, onVolver, onEditar, onActualizar, ocupado, puedeEliminar, onEliminarEstudiante, onEliminarMatricula }: { onPendientes?:(b:boolean)=>void; onAbrirRemision?:(id:string)=>void; perfil: Perfil; ficha: Ficha; onVolver: () => void; onEditar: () => void; onActualizar: () => void; ocupado: boolean; puedeEliminar: boolean; onEliminarEstudiante: () => void; onEliminarMatricula: (id: string) => void }) {
+export default function FichaEstudiante({ onPendientes=sinPendientes,onAbrirRemision, perfil, ficha, onVolver, onEditar, onActualizar, onCursoGuardado, ocupado, puedeEliminar, onEliminarEstudiante, onEliminarMatricula }: { onPendientes?:(b:boolean)=>void; onAbrirRemision?:(id:string)=>void; perfil: Perfil; ficha: Ficha; onVolver: () => void; onEditar: () => void; onActualizar: () => void; onCursoGuardado: () => void; ocupado: boolean; puedeEliminar: boolean; onEliminarEstudiante: () => void; onEliminarMatricula: (id: string) => void }) {
+  const [matriculaParaEditar, setMatriculaParaEditar] = useState<Matricula | null>(null);
   if (!["orientador", "superadministrador", "desarrollador"].includes(perfil.rol)) return <p role="alert">Tu cuenta no tiene acceso a la ficha administrativa.</p>;
   const e = ficha.estudiante;
   return <div className="estudiantes-ficha">
@@ -35,7 +39,12 @@ export default function FichaEstudiante({ onPendientes=sinPendientes,onAbrirRemi
       <div className="estudiantes-cabecera"><div><p className="eyebrow">FICHA DEL ESTUDIANTE</p><h2>{e.nombre}</h2><p>{e.tipo_documento ? `${e.tipo_documento} · ${e.numero_documento}` : "Sin documento registrado"}{e.es_prueba && " · Registro ficticio de prueba"}</p></div><div className="estudiantes-acciones">{puedeEliminar && <button type="button" className="personal-peligro" disabled={ocupado} onClick={onEliminarEstudiante}>{e.eliminando ? "Reintentar eliminación" : "Eliminar expediente completo"}</button>}<button type="button" className="primary-button" disabled={ocupado || e.eliminando} onClick={onEditar}>Editar ficha</button><button type="button" className="acceso-secundario" disabled={ocupado} onClick={onActualizar}>Actualizar</button><button type="button" className="acceso-secundario" disabled={ocupado} onClick={onVolver}>Volver a la lista</button></div></div>
       <dl className="estudiantes-datos"><div><dt>Nacimiento</dt><dd>{e.fecha_nacimiento ?? "Sin registrar"}</dd></div><div><dt>Estado</dt><dd>{e.estado}</dd></div><div><dt>Acudiente</dt><dd>{e.acudiente_nombre ?? "Sin registrar"}</dd></div><div><dt>Parentesco</dt><dd>{e.acudiente_parentesco ?? "Sin registrar"}</dd></div><div><dt>Teléfono</dt><dd>{e.acudiente_telefono ?? "Sin registrar"}</dd></div><div><dt>Correo</dt><dd>{e.acudiente_correo ?? "Sin registrar"}</dd></div></dl>
     </section>
-    <section className="panel estudiantes-panel"><h2>Matrículas por año</h2>{ficha.matriculas.length ? <ul className="estudiantes-matriculas">{ficha.matriculas.map(m => <li key={m.id}><strong>{m.anio_lectivo}</strong><span>{nombreGrado(m.grado)}{m.seccion ? ` · Grupo ${m.seccion}` : " · Sin sección"}</span>{puedeEliminar && <button type="button" className="personal-peligro" disabled={ocupado || e.eliminando} onClick={() => onEliminarMatricula(m.id)}>Eliminar matrícula</button>}</li>)}</ul> : <p>Sin matrícula registrada. Usa Editar ficha para asignar año y grado.</p>}</section>
+    <section className="panel estudiantes-panel"><h2>Matrículas por año</h2>{ficha.matriculas.length ? <ul className="estudiantes-matriculas">{ficha.matriculas.map(m => <li key={m.id}><strong>{m.anio_lectivo}</strong><span>{nombreGrado(m.grado)}{m.seccion ? ` · Grupo ${m.seccion}` : " · Sin sección"}</span><button type="button" className="acceso-secundario" disabled={ocupado || e.eliminando} onClick={() => setMatriculaParaEditar(m)}>Cambiar curso</button>{puedeEliminar && <button type="button" className="personal-peligro" disabled={ocupado || e.eliminando} onClick={() => onEliminarMatricula(m.id)}>Eliminar matrícula</button>}</li>)}</ul> : <p>Sin matrícula registrada. Usa Editar ficha para asignar año y grado.</p>}</section>
+    {matriculaParaEditar && <CambiarCurso key={matriculaParaEditar.id} matricula={matriculaParaEditar}
+      onCancelar={() => setMatriculaParaEditar(null)} onGuardado={() => {
+        setMatriculaParaEditar(null);
+        onCursoGuardado();
+      }} />}
     {e.eliminando && <p className="estudiantes-error" role="status">El expediente tiene una eliminación pendiente. Un superadministrador o el desarrollador puede reintentar para terminar de retirar sus soportes y registros.</p>}
     {!e.eliminando && <DocumentosPdf key={e.id} bucket={BUCKET_DOCUMENTOS_ESTUDIANTE} carpeta={e.id}
       titulo="Documentos del estudiante" descripcion="Sube PDF, escanea páginas o reemplaza un adjunto." puedeSubir escanear />}

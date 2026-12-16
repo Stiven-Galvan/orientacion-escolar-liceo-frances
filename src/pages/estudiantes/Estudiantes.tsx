@@ -140,7 +140,12 @@ export default function Estudiantes({ perfil, rolVista, onPendientes, abrirId, r
     {mensaje && <p role="status" className="estudiantes-exito">{mensaje}</p>}
     {abriendo && <p role="status">Procesando solicitud…</p>}
     {vista === "nuevo" || vista === "editar" ? <FormularioEstudiante key={vista === "editar" ? `editar-${ficha?.estudiante.id}-${ficha?.estudiante.version}` : "nuevo"} ficha={vista === "editar" ? ficha ?? undefined : undefined} onPendientes={onPendientes} onCancelar={() => setVista(ficha && vista === "editar" ? "ficha" : "lista")} onGuardado={guardado} />
-    : vista === "ficha" && ficha ? <FichaEstudiante onPendientes={onPendientes} onAbrirRemision={onAbrirRemision} perfil={perfil} ficha={ficha} ocupado={abriendo} puedeEliminar={puedeEliminar} onEliminarEstudiante={() => void borrarRegistro("estudiante", ficha.estudiante.id, ficha.estudiante.nombre)} onEliminarMatricula={id => void borrarRegistro("matricula", id)} onEditar={() => { setMensaje(""); setVista("editar"); }} onVolver={() => { setVista("lista"); setMensaje(""); }} onActualizar={() => void abrirFicha(ficha.estudiante.id)} />
+    : vista === "ficha" && ficha ? <FichaEstudiante onPendientes={onPendientes} onAbrirRemision={onAbrirRemision} perfil={perfil} ficha={ficha} ocupado={abriendo} puedeEliminar={puedeEliminar} onEliminarEstudiante={() => void borrarRegistro("estudiante", ficha.estudiante.id, ficha.estudiante.nombre)} onEliminarMatricula={id => void borrarRegistro("matricula", id)} onEditar={() => { setMensaje(""); setVista("editar"); }} onVolver={() => { setVista("lista"); setMensaje(""); }} onActualizar={() => void abrirFicha(ficha.estudiante.id)}
+      onCursoGuardado={() => {
+        setMensaje("Curso de la matrícula actualizado.");
+        setRefrescar(valor => valor + 1);
+        void abrirFicha(ficha.estudiante.id);
+      }} />
     : <>
       <section className="page-heading"><div><p className="eyebrow">REGISTRO ESCOLAR</p><h1>Estudiantes</h1><p>Consulta las fichas y las matrículas del colegio.</p></div><div className="estudiantes-acciones"><button type="button" className="primary-button" disabled={abriendo} onClick={() => { setError(""); setMensaje(""); setVista("nuevo"); }}>Agregar estudiante</button><button type="button" className="acceso-secundario" disabled={cargando || abriendo} onClick={() => setRefrescar(valor => valor + 1)}>Actualizar</button></div></section>
       <section className="panel estudiantes-panel">
