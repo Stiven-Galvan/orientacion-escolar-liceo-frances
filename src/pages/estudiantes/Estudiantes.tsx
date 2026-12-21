@@ -14,13 +14,12 @@ import "../admisiones/clasificacion.css";
 import { eliminarRegistro } from "../../lib/eliminaciones";
 import "./Estudiantes.css";
 
-const clasificacionesEstudiante: Record<Clasificacion, string> = {
-  verde: "Sin seguimiento especial",
+const clasificacionesEstudiante = {
   amarillo: "En observación",
   azul: "Seguimiento",
   morado: "PIAR",
-  rojo: "Seguimiento prioritario",
-};
+} as const;
+type ClasificacionEditable = keyof typeof clasificacionesEstudiante;
 
 type ClasificacionFicha = { clasificacion: Clasificacion | null; clasificacion_origen: "admision" | "manual" | null };
 
@@ -33,7 +32,7 @@ export default function Estudiantes({ perfil, rolVista, onPendientes, abrirId, r
   const puedeEliminar = ["superadministrador", "desarrollador"].includes(perfil.rol);
   const [clasificaciones, setClasificaciones] = useState<Record<string, ClasificacionFicha>>({});
   const [editandoClasificacion, setEditandoClasificacion] = useState<string | null>(null);
-  const [clasificacionElegida, setClasificacionElegida] = useState<Clasificacion | "">("");
+  const [clasificacionElegida, setClasificacionElegida] = useState<ClasificacionEditable | "">("");
   const [estudianteAbierto, setEstudianteAbierto] = useState<string | null>(null);
   const [ficha, setFicha] = useState<Ficha | null>(null);
   const [cambioDeCurso, setCambioDeCurso] = useState<{ nombre: string; matricula: Matricula } | null>(null);
@@ -123,7 +122,9 @@ export default function Estudiantes({ perfil, rolVista, onPendientes, abrirId, r
       if (error) throw error;
       setClasificaciones(prev => ({ ...prev, [estudiante.id]: { clasificacion: clasificacionElegida || null, clasificacion_origen: "manual" } }));
       setEditandoClasificacion(null);
-      setMensaje("Clasificación interna guardada.");
+      setMensaje(clasificacionElegida === "amarillo"
+        ? "En observación: el formato del período 1 se asignará a los docentes del curso."
+        : "Clasificación interna guardada.");
     } catch (fallo) { setError(mensajeError(fallo)); }
     finally { setAbriendo(false); }
   }
@@ -190,9 +191,11 @@ export default function Estudiantes({ perfil, rolVista, onPendientes, abrirId, r
                 <th scope="col">Estado</th><th scope="col">Clasificación interna</th><th scope="col">Acciones</th></tr></thead>
               <tbody>{listado.estudiantes.map(e => {
                 const item = clasificaciones[e.id];
-                const clasificacion = item?.clasificacion;
-                const etiqueta = clasificacion && (item.clasificacion_origen === "admision"
-                  ? escalaAdmision[clasificacion][0] : clasificacionesEstudiante[clasificacion]);
+                const valor = item?.clasificacion;
+                const clasificacion = valor === "rojo" ? "azul" : valor;
+                const etiqueta = clasificacion === "verde"
+                  ? (item.clasificacion_origen === "admision" ? escalaAdmision.verde[0] : "Sin clasificación")
+                  : clasificacion && clasificacionesEstudiante[clasificacion];
                 return <tr key={e.id}>
                   <td><strong>{e.nombre}</strong>{e.eliminando && <span className="estudiantes-insignia">Eliminación pendiente</span>}{e.es_prueba && <span className="estudiantes-insignia">Prueba</span>}</td>
                   <td>{e.tipo_documento ? `${e.tipo_documento} · ${e.numero_documento}` : "Sin registrar"}</td>
@@ -204,7 +207,7 @@ export default function Estudiantes({ perfil, rolVista, onPendientes, abrirId, r
                     </span>
                     {editandoClasificacion === e.id ? <div className="estudiantes-acciones">
                       <label>Clasificación de {e.nombre}
-                        <select value={clasificacionElegida} disabled={abriendo} onChange={event => setClasificacionElegida(event.target.value as Clasificacion | "")}>
+                        <select value={clasificacionElegida} disabled={abriendo} onChange={event => setClasificacionElegida(event.target.value as ClasificacionEditable | "")}>
                           <option value="">Sin clasificación</option>
                           {Object.entries(clasificacionesEstudiante).map(([valor, texto]) => <option key={valor} value={valor}>{texto}</option>)}
                         </select>
@@ -212,7 +215,7 @@ export default function Estudiantes({ perfil, rolVista, onPendientes, abrirId, r
                       <button type="button" className="acceso-secundario" disabled={abriendo} onClick={() => void clasificarEstudiante(e)}>Guardar</button>
                       <button type="button" className="acceso-secundario" disabled={abriendo} onClick={() => setEditandoClasificacion(null)}>Cancelar</button>
                     </div> : <button type="button" className="acceso-secundario" disabled={abriendo || e.eliminando} onClick={() => {
-                      setClasificacionElegida(clasificacion ?? "");
+                      setClasificacionElegida(clasificacion === "verde" ? "" : clasificacion ?? "");
                       setEditandoClasificacion(e.id);
                     }}>{clasificacion ? "Cambiar clasificación" : "Clasificar"}</button>}
                   </td>
